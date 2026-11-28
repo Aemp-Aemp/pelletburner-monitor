@@ -1327,7 +1327,7 @@ const I18N={
   wi_min:"{m} min", wi_lg_ok:"warm before the time", wi_lg_late:"late or not warm",
   wi_t_early:"{d}: warm {m} min before {t}", wi_t_late:"{d}: {m} min late for {t}", wi_t_never:"{d}: did not get warm for {t}",
   wi_note:"Warm = the boiler at {c} °C. The start time is learned from how fast your boiler cools and warms, so it gets better with time.",
-  pp_h:"Pellets per period", pp_sub:"kg a day · {n} full days", pp_sub1:"kg · the one full day so far", pp_own:"Boiler on its own",
+  pp_h:"Pellets per period", pp_total:"With this plan, about a day", pp_sub:"kg a day · {n} full days", pp_sub1:"kg · the one full day so far", pp_own:"Boiler on its own",
   pp_note:"Each burn counts for the period that started it.", pp_note_own:"“Boiler on its own” = it relit by itself to keep its water warm.",
   ev_h:"Recent events", min:"min",
   sh_btn:"Share my burner", sh_title:"My pellet burner", sh_sub:"{d} · {n} days of data", sh_sub1:"{d} · 1 day of data", sh_light:"Lighting time", sh_light_s:"minutes to flame, typical",
@@ -1478,7 +1478,7 @@ const I18N={
   wi_min:"{m} min", wi_lg_ok:"varm før tid", wi_lg_late:"for sent eller ikke varm",
   wi_t_early:"{d}: varm {m} min før kl. {t}", wi_t_late:"{d}: {m} min for sent til kl. {t}", wi_t_never:"{d}: blev ikke varm til kl. {t}",
   wi_note:"Varm = kedlen på {c} °C. Starttiden læres ud fra, hvor hurtigt din kedel køler og varmer, så den bliver bedre med tiden.",
-  pp_h:"Piller pr. periode", pp_sub:"kg om dagen · {n} hele dage", pp_sub1:"kg · den ene hele dag indtil nu", pp_own:"Kedlen selv",
+  pp_h:"Piller pr. periode", pp_total:"Med denne plan, ca. om dagen", pp_sub:"kg om dagen · {n} hele dage", pp_sub1:"kg · den ene hele dag indtil nu", pp_own:"Kedlen selv",
   pp_note:"Hver fyring tæller for den periode, der startede den.", pp_note_own:"“Kedlen selv” = den tændte selv for at holde vandet varmt.",
   ev_h:"Seneste hændelser", min:"min",
   sh_btn:"Del min brænder", sh_title:"Min pillebrænder", sh_sub:"{d} · {n} dages data", sh_sub1:"{d} · 1 dags data", sh_light:"Tændtid", sh_light_s:"minutter til flamme, typisk",
@@ -2745,6 +2745,7 @@ function perPeriodHTML(){
   const mx=Math.max(0.1,...ps.map(x=>x.kg)), own=ps.some(x=>x.name==null);
   return `<div class="po-part"><div class="cardh"><b>${esc(t("pp_h"))}</b><span class="note">${esc(d.days===1?t("pp_sub1"):t("pp_sub",{n:d.days}))}</span></div>
     <div class="pp" id="ppRows">${ps.map(x=>`<div><div><span>${esc(x.name==null?t("pp_own"):x.name)}</span><b>${esc(nf(x.kg,1))} kg</b></div><i><u style="width:${(100*x.kg/mx).toFixed(1)}%${x.name==null?";background:var(--rest)":""}"></u></i></div>`).join("")}</div>
+    <div class="pp-tot" id="ppTotal" style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><span>${esc(t("pp_total"))}</span><b>≈ ${esc(nf(ps.reduce((a,x)=>a+(+x.kg||0),0),1))} kg</b></div>
     <p class="note" style="margin-top:10px">${esc(t("pp_note")+(own?" "+t("pp_note_own"):""))}</p></div>`;
 }
 function planOutHTML(){
