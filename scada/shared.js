@@ -412,11 +412,16 @@ const updT=(k,v)=>String((UPD_TXT[LANG]||UPD_TXT.en)[k]||"").replace(/\{(\w+)\}/
 let UPD=null, UPD_BUSY=false, UPD_TIMER=0, UPD_WATCH=0, UPD_KEY0=null;       // the last api/update answer (null = no updater here); still at work?
 // the words for the state; "" when there is no updater on this machine
 function updStateText(){ const v=UPD&&UPD.view; if(!v) return ""; return updT(v.key,v)+(v.why?" "+updT("why_"+v.why,v):""); }
+// "Version" = the one that runs (status.json "version"), not update.json's "current" (only the updater's last word:
+// after a hand deploy it is the old version). The page calls updSetRun(j.version) with each status answer.
+let RUN_VER="";
+function updSetRun(ver){ ver=ver?String(ver).replace(/^v/,""):""; if(ver&&ver!==RUN_VER){ RUN_VER=ver; updDraw(); } }
+const updVerArgs=v=>RUN_VER?Object.assign({},v,{current:"v"+RUN_VER}):v;
 // the inside of the card: version, state, buttons (data-upd = check / retry / back), the short rule.
 // cls = the page's own button classes [main, second]
 function updCardHTML(cls){ const v=UPD&&UPD.view; if(!v) return "";
   const b=(what,label,c)=>`<button type="button" class="${c}" data-upd="${what}">${esc(label)}</button>`;
-  let h=`<div style="font-weight:700">${esc(updT("title"))}</div><div style="margin-top:4px;opacity:.75">${esc(updT("ver",v))}</div>`+
+  let h=`<div style="font-weight:700">${esc(updT("title"))}</div><div style="margin-top:4px;opacity:.75">${esc(updT("ver",updVerArgs(v)))}</div>`+
     `<div id="updState" data-key="${esc(v.key)}" aria-live="polite" style="margin-top:10px;font-weight:600">${v.busy?"⏳ ":""}${esc(updStateText())}</div>`+
     `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px">`;
   if(v.btn) h+=b(v.btn==="retry"?"retry":v.btn==="install"?"install":"check",updT("btn_"+v.btn,v),cls[0]);

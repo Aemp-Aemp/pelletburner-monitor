@@ -459,6 +459,12 @@ class Module:
             out["auto_reset"] = self.auto_reset.feed()
         if self.settings:
             out["flame_field"] = self.settings.get("flame_field")
+            try:                             # the boiler's counters went back (CounterWatch): a hint on the silo tile
+                bad = (self.settings.get("counters") or {}).get("silo_bad")
+                if bad:
+                    out["silo_bad"] = bad
+            except Exception:
+                pass
         if self.vvb:
             out["vvb"] = self.vvb.feed()
         if self.ash:
@@ -722,6 +728,10 @@ def start_http(mod, port, log, host="127.0.0.1", allowed_hosts=()):
     gz_cache = {}                                   # ETag -> gzipped page
 
     class H(http.server.BaseHTTPRequestHandler):
+        # An idle socket (a phone that opened a connection and left the Wi-Fi) ends after 30 s instead of keeping a
+        # thread for ever. No route streams or long-polls, so 30 s per read or write is plenty.
+        timeout = 30
+
         def log_message(self, *a):
             pass  # keep the responder log clean
 
@@ -731,7 +741,7 @@ def start_http(mod, port, log, host="127.0.0.1", allowed_hosts=()):
         def _send(self, code, body, ctype, page=False):
             try:
                 self._send_now(code, body, ctype, page)
-            except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError, TimeoutError):
                 # the page was closed or reloaded before the answer was sent: one short line, no traceback
                 self.close_connection = True
                 print(f"# http: page left before the answer ({self.command} {self.path.split('?', 1)[0][:60]})", flush=True)

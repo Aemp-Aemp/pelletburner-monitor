@@ -60,6 +60,7 @@
 "sw":""
 },
 "counters":{
+"hist_checked":false,
 "ign":1004,
 "silo":226.0,
 "silo_bad":null

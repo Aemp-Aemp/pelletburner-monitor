@@ -103,6 +103,13 @@ TEXTS = {
     "burner_stop": ("low", "black_square_for_stop", {
         "en": ("Burner stopped", "The burner stopped.{who}"),
         "da": ("Brænderen stoppede", "Brænderen stoppede.{who}")}),
+    # a change found at a restart (it happened while the monitor was off): said so, not as if it just happened
+    "burner_start_found": ("low", "fire", {
+        "en": ("Burner running (found at restart)", "The burner was started while the monitor was off."),
+        "da": ("Brænderen kørte (fundet ved genstart)", "Brænderen blev startet, mens monitoren var slukket.")}),
+    "burner_stop_found": ("low", "black_square_for_stop", {
+        "en": ("Burner stopped (found at restart)", "The burner stopped while the monitor was off."),
+        "da": ("Brænderen var stoppet (fundet ved genstart)", "Brænderen stoppede, mens monitoren var slukket.")}),
     "monitor_start": ("low", "arrows_counterclockwise", {
         "en": ("Monitor started", "The burner monitor has (re)started."),
         "da": ("Monitoren startede", "Brænder-monitoren er (gen)startet.")}),
@@ -132,6 +139,7 @@ WIFI_TEXT = {"en": " Wi-Fi was lost at {lost_at} and came back at {back_at}.",
 # which on/off switch (settings ntfy.events) a message belongs to
 SWITCH = {"ash_bin": "ash", "ash_clean": "ash", "ash_plate": "ash", "pi_disk": "pi", "pi_volt": "pi", "pi_hot": "pi",
           "net_weak": "net", "net_down": "net",
+          "burner_start_found": "burner_start", "burner_stop_found": "burner_stop",
           "monitor_updated": "monitor_start", "monitor_rolled_back": "monitor_start", "monitor_went_back": "monitor_start"}
 NET_TELL_MIN = 30              # weak Wi-Fi / no internet this long before a message
 # important messages that could not be sent (no internet) are kept in ntfy-state.json and sent when it is back,
@@ -756,7 +764,15 @@ class Notifier:
         """Events from the monitor (state changes, warnings). Quick: only queues."""
         try:
             t = ev.get("type")
-            if t == "transition":
+            if t == "transition" and ev.get("at_start"):
+                # found at a restart (it changed while the monitor was off): worded so, never as if it just happened.
+                # An unknown earlier state (a first start) says nothing; an alarm found is the alarm check's message.
+                frm, to = ev.get("from"), ev.get("to")
+                if frm in (0, 6) and to in (2, 3, 4, 5):
+                    self.notify("burner_start_found", rate_key="burner_start")
+                elif to == 0 and frm not in (None, 0, 6):
+                    self.notify("burner_stop_found", rate_key="burner_stop")
+            elif t == "transition":
                 frm, to = ev.get("from"), ev.get("to")
                 if frm in (0, 6) and to in (2, 3):
                     self.notify("burner_start", who=who_words("burner_start", ev.get("source"), self.lang()))
@@ -788,8 +804,9 @@ class Notifier:
         if fresh:
             self._check_alarm(now, f)
             self._check_silo(f)
-        if now - self._pi_t >= 60:
-            self._pi_t = now
+        # the 1-min and 10-min steps run on the monotonic clock: a clock step back must not hold them up
+        if not self._pi_t or mono - self._pi_t >= 60:
+            self._pi_t = mono
             if self.pending() and not self._flush_asked:     # kept messages: try again once a minute
                 try:
                     self.q.put_nowait({"key": "_flush"})
@@ -798,8 +815,8 @@ class Notifier:
                     pass
             self._check_pi(now)
             self._check_net(now, mono)
-        if now - self._ash_t >= 600:
-            self._ash_t = now
+        if not self._ash_t or mono - self._ash_t >= 600:
+            self._ash_t = mono
             self._check_ash(now)
         self._check_daily(now)
 

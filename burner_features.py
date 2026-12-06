@@ -261,7 +261,8 @@ DEFAULTS = {
     # the boiler's own counters (CounterWatch): ign / silo = the last values seen (kept over a restart), silo_bad = the
     # board restored an old snapshot after a power loss, so its silo kg is off by `off` until the owner sets it again.
     # Not editable through /api/settings.
-    "counters": {"ign": None, "silo": None, "silo_bad": None},
+    # hist_checked: the history files were looked through once for a jump from before 1.0.14 (CounterWatch)
+    "counters": {"ign": None, "silo": None, "silo_bad": None, "hist_checked": False},
     # pellets burned since a start time (Optimiser.burned_since), added up for the days that are finished, so it
     # survives the clean-up of old day files: {"<start epoch>": {"to": first day not added yet, "kg": sum}}
     "burn_sum": {},
@@ -357,6 +358,8 @@ class Settings:
                 for k in ("ign", "silo"):
                     if _f(cn.get(k)) is not None and not isinstance(cn.get(k), bool):
                         self.data["counters"][k] = cn[k]
+                if cn.get("hist_checked") is True:
+                    self.data["counters"]["hist_checked"] = True
                 sb = cn.get("silo_bad")
                 if isinstance(sb, dict) and isinstance(sb.get("at"), (int, float)):
                     self.data["counters"]["silo_bad"] = {k: v for k, v in sb.items()
@@ -1182,7 +1185,7 @@ class IgnitionLog:
                 self.cur = None
                 self.log(f"# ignitions: could not carry on the open start ({e!r})")
         # the boiler's own counters (starts, silo kg) ride along here: this sees every live row
-        self.counters = CounterWatch(settings, log, getattr(mod, "note_event", None)) \
+        self.counters = CounterWatch(settings, log, getattr(mod, "note_event", None), data_dir) \
             if data_dir and hasattr(settings, "set_internal") else None
         tracker.listeners.append(self._on_event)
 
@@ -2005,16 +2008,88 @@ class CounterWatch:
     settings counters.silo_bad = {"at", "ign_from", "ign_to", "silo_from", "silo_to", "off"}, logged once, with one
     warning for the page (EN + DA there). silo_trusted() (burner_common) takes the jump off for the silo-low alert
     and Home Assistant. Setting the silo on the boiler (the kg changes by more than SET_KG between two rows of this
-    run) clears it; the saved kg is only used to see the counters go back (more than SET_KG can burn while the
-    monitor is down). Only reads; nothing is ever sent to the boiler."""
+    run) clears it. Against the saved kg only a RISE of more than SET_KG clears it (set while the monitor was off,
+    starts not back): more than SET_KG can burn while the monitor is down, but burning never raises the kg.
+    Only reads; nothing is ever sent to the boiler."""
 
     SET_KG = 5                      # a step this big in one reading is the owner setting the silo (burning is < 1 kg)
 
-    def __init__(self, settings, log, emit=None):
+    GAP_S = 120                     # rows further apart than this: the monitor was off in between
+
+    def __init__(self, settings, log, emit=None, data_dir=None):
         self.settings, self.log, self.emit = settings, log, emit
         c = settings.get("counters") or {}
         self.ign, self.silo = _int(c.get("ign")), _f(c.get("silo"))
         self.live_silo = None           # the silo kg of the previous row of this run (not the saved one)
+        self._tell = None               # a jump found in the history files: its warning goes out with the first row
+        self._hist, self._hist_lock = None, threading.Lock()   # the history check's result, until a live row takes it
+        self._live_cleared = False      # this run saw the silo set: an older jump from the history is not noted
+        self._thread = None
+        import burner_common
+        if not c.get("hist_checked") and data_dir and not burner_common.REPLAY:
+            # in the background: the boiler link is never held up at start-up (30 days of history take a while)
+            self._thread = threading.Thread(target=self._scan_bg, args=(data_dir,), daemon=True, name="counters-hist")
+            self._thread.start()
+
+    def _scan_bg(self, data_dir):
+        try:
+            res = self._scan(data_dir)
+        except Exception as e:          # never stops the monitor; tried again at the next start
+            self.log(f"# boiler counters: could not read the history ({e!r})")
+            res = "error"
+        with self._hist_lock:
+            self._hist = res
+
+    def _scan(self, data_dir):
+        """Once (the first start of 1.0.14): look through all kept history files, in the order they were saved.
+        A jump back of the starts counter in there (from before 1.0.13, or the one 1.0.13 took as its first value)
+        is noted as if it was seen live, unless the silo was set after it (the same rules as on_row). With no saved
+        counters (an install from before 1.0.13) the last values come from there too. A normal history (the starts
+        only go up) notes nothing. Only reads: the result is used by the next live row (_apply_history).
+        -> (last starts, last silo kg, jump info or None)"""
+        ign0 = silo0 = ep0 = bad = None
+        for _d, p in hist_files(data_dir):
+            for r in _stream_rows(p):
+                ign, silo, ep = _int(r.get("ignitions")), _f(r.get("silo_kg")), _f(r.get("epoch"))
+                if ign is None or ign <= 0:
+                    continue
+                if ign0 is not None and ign < ign0:
+                    off = silo - silo0 if silo is not None and silo0 is not None else None
+                    if not bad:
+                        bad = {"at": round(ep or 0), "ign_from": ign0, "ign_to": ign}
+                        if off is not None:
+                            bad.update(silo_from=silo0, silo_to=silo, off=off)
+                    elif off is not None and isinstance(bad.get("off"), (int, float)):
+                        bad["off"] += off
+                elif bad and silo is not None and silo0 is not None:
+                    near = ep is not None and ep0 is not None and abs(ep - ep0) <= self.GAP_S
+                    if (near and abs(silo - silo0) > self.SET_KG) or silo - silo0 > self.SET_KG:
+                        bad = None              # the owner set the silo (a rise, or any big step between close rows)
+                ign0, ep0 = ign, ep
+                if silo is not None:
+                    silo0 = silo
+        return ign0, silo0, bad
+
+    def _apply_history(self):
+        """On a live row (the only place the counters change): take the history check's result, once."""
+        with self._hist_lock:
+            res, self._hist = self._hist, None
+        if res is None or res == "error":
+            return
+        ign0, silo0, bad = res
+        self._save("hist_checked", True)
+        if ign0 is None:
+            return                              # no history with the counters: the live rows start it
+        if self.ign is None:                    # values saved by 1.0.13 (or seen live by now) are as new or newer
+            self.ign, self.silo = ign0, silo0
+            self._save("ign", ign0)
+            self._save("silo", silo0)
+        if bad and not self._live_cleared and not (self.settings.get("counters") or {}).get("silo_bad"):
+            self._save("silo_bad", bad)
+            self._tell = bad
+            self.log(f"# boiler: the history shows its counters went back after a power loss (starts {bad['ign_from']}"
+                     f" -> {bad['ign_to']}" + (f", silo off by {bad['off']:.0f} kg" if bad.get("off") is not None else "")
+                     + "): the silo on the boiler should be set again")
 
     def _save(self, key, value):
         try:
@@ -2022,10 +2097,26 @@ class CounterWatch:
         except Exception:
             pass
 
+    def _warn(self, now, frm, to):
+        if self.emit:
+            try:
+                self.emit({"type": "warning", "source": "boiler", "kind": "counters_back", "epoch": now,
+                           "t": _iso(now), "p": {"from": frm, "to": to},
+                           "text": "The boiler lost power and its counters went back. "
+                                   "Set the silo content on the boiler again."})
+            except Exception:
+                pass
+
     def on_row(self, row):
         ign, silo = _int(row.get("ignitions")), _f(row.get("silo_kg"))
         now = row.get("epoch") or time.time()
+        if self._hist is not None:
+            self._apply_history()
         bad = (self.settings.get("counters") or {}).get("silo_bad")
+        if self._tell:                               # the jump found in the history: one warning for the page
+            if bad:
+                self._warn(now, self._tell["ign_from"], self._tell["ign_to"])
+            self._tell = None
         went_back = ign is not None and ign > 0 and self.ign is not None and ign < self.ign
         if went_back:
             off = silo - self.silo if silo is not None and self.silo is not None else None
@@ -2039,17 +2130,20 @@ class CounterWatch:
             self.log(f"# boiler: its counters went back after a power loss (starts {self.ign} -> {ign}"
                      + (f", silo {self.silo:.0f} -> {silo:.0f} kg" if off is not None else "")
                      + "): the silo on the boiler should be set again")
-            if self.emit and not bad:
-                try:
-                    self.emit({"type": "warning", "source": "boiler", "kind": "counters_back", "epoch": now,
-                               "t": _iso(now), "p": {"from": self.ign, "to": ign},
-                               "text": "The boiler restarted and its counters went back. "
-                                       "Set the silo content on the boiler again."})
-                except Exception:
-                    pass
+            if not bad:
+                self._warn(now, self.ign, ign)
         elif bad and silo is not None and self.live_silo is not None and abs(silo - self.live_silo) > self.SET_KG:
             self._save("silo_bad", None)             # the owner set the silo on the boiler
+            self._live_cleared = True
             self.log(f"# boiler: silo set again ({self.live_silo:.0f} -> {silo:.0f} kg); its silo kg is used again")
+        elif (bad and silo is not None and self.live_silo is None and self.silo is not None
+              and silo - self.silo > self.SET_KG and ign is not None and ign > 0):
+            # first row of this run: the kg ROSE since the saved value while the starts did not go back. Burning
+            # only lowers it, so the owner set the silo on the boiler while the monitor was not running.
+            self._save("silo_bad", None)
+            self._live_cleared = True
+            self.log(f"# boiler: silo set again while the monitor was off ({self.silo:.0f} -> {silo:.0f} kg); "
+                     "its silo kg is used again")
         if silo is not None:
             self.live_silo = silo
         if ign is not None and ign > 0 and ign != self.ign:
@@ -3878,7 +3972,7 @@ class WarmMode:
         if not getattr(self, "_restored", False):
             self._restored = True
             self._restore_rest()
-        if now - self.last_eval < 2:
+        if 0 <= now - self.last_eval < 2:             # (a clock step back does not hold the ticks up)
             return
         self.last_eval = now
         w = self.cfg()
@@ -3918,8 +4012,10 @@ class WarmMode:
             except (ValueError, ZeroDivisionError):
                 pass
             self.cool = None
+        # drift_since, low_since, stop_sent_t and last_attempt are on the monotonic clock (mono): a clock step (time
+        # sync) must not shorten the "just RUNNING" guard, the low-power wait or the retry wait
         if st == 4 and self.prev_state != 4:
-            self.drift_since = now if self.prev_state is not None else (getattr(self, "drift_since", None) or now - self.MIN_RUN_MIN * 60)
+            self.drift_since = mono if self.prev_state is not None else (getattr(self, "drift_since", None) or mono - self.MIN_RUN_MIN * 60)
         elif st != 4:
             self.drift_since = None
         self.prev_state = st
@@ -3979,20 +4075,20 @@ class WarmMode:
                 return self._set("keep", f"keeping warm ({name})", name=name)
             # never pause a burner that only just reached RUNNING: right after lighting the boiler often runs at
             # its lowest power for a while, which is not "the house needs no more heat"
-            if self.drift_since and now - self.drift_since < self.MIN_RUN_MIN * 60:
+            if self.drift_since and mono - self.drift_since < self.MIN_RUN_MIN * 60:
                 self.low_since = None
                 return self._set("running", "burning normally")
             limit = self.burn_stop or w["stop_pct"]          # this burn's own limit (from its period), else the normal one
             if pw is not None and pw <= limit:
-                self.low_since = self.low_since or now
-                if now - self.low_since >= w["stop_after_min"] * 60 and now - self.stop_sent_t > 120:
-                    self.stop_sent_t = now
+                self.low_since = self.low_since or mono
+                if mono - self.low_since >= w["stop_after_min"] * 60 and (not self.stop_sent_t or mono - self.stop_sent_t > 120):
+                    self.stop_sent_t = mono
                     self.rest_since = now
                     self.send("stop", "warm mode (low power)")
                     self._did("stop", f"power {pw:.0f} % for {w['stop_after_min']} min (stop at {limit} %)")
                     return self._set("stopping", "low power: stop sent, the house may cool down")
                 return self._set("low", f"power {pw:.0f} % at/below {limit} %",
-                                 left=max(0, round(w["stop_after_min"] * 60 - (now - self.low_since))))
+                                 left=max(0, round(w["stop_after_min"] * 60 - (mono - self.low_since))))
             self.low_since = None
             return self._set("running", "burning normally")
         self.low_since = None
@@ -4034,7 +4130,7 @@ class WarmMode:
                 return self._set("keep_wait", f"in '{name}': waiting until the boiler cools {w['keep_restart_c']} °C",
                                  name=name, next=nxt, c=w["keep_restart_c"])
             return self._set("resting", "resting until the next start", next=nxt, by_web=bool(self.rest_since))
-        if self.last_attempt and now - self.last_attempt < w["retry_wait_s"]:
+        if self.last_attempt and mono - self.last_attempt < w["retry_wait_s"]:
             return self._set("pending", f"start sent, waiting for the boiler (attempt {self.attempts}/{w['max_attempts']})",
                              n=self.attempts, max=w["max_attempts"])
         if self.attempts >= w["max_attempts"]:
@@ -4047,10 +4143,10 @@ class WarmMode:
             self._set_burn(None, None)                # no burn came of it: its stop limit is not for a later burn
             return self._set("gave_up", "gave up starting; tries again later")
         self.attempts += 1
-        self.last_attempt, self.attempt_state = now, st
+        self.last_attempt, self.attempt_state = mono, st
         if st == 1:                                   # the boiler's own minimum-mode pause: end it first
             self.send("stop", "warm mode (end WAITING)")
-            self.last_attempt = now - w["retry_wait_s"] + 40
+            self.last_attempt = mono - w["retry_wait_s"] + 40
             self._did("stop", f"end the boiler's own pause ({why})")
             return self._set("pending", "ending the boiler's pause, start follows")
         self.pending_key = wkey

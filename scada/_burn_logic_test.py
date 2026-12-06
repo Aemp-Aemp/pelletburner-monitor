@@ -254,6 +254,28 @@ m3.run(0, 10, ign=181, silo=250.0)                 # the owner set the silo on t
 check("owner set the silo: the boiler's kg is used again", m3.settings.get("counters")["silo_bad"] is None
       and C.silo_trusted(m3.settings, 250.0) == 250.0)
 check("no second warning", len([e for e in m.mod.events if e.get("kind") == "counters_back"]) == 1)
+# 1.0.14: the owner set the silo on the boiler while the monitor was not running (first row of a run)
+d5 = tempfile.mkdtemp()
+m5 = Monitor(d5)
+m5.run(0, 10, ign=200, silo=290.0)
+m5b = Monitor(d5, m5.mod)
+m5b.run(0, 10, ign=180, silo=370.0)                # counters went back
+m5c = Monitor(d5, m5.mod)                          # restart; burned 3 kg, then the owner set 400 kg
+m5c.run(0, 10, ign=181, silo=400.0)
+check("1.0.14 silo set while the monitor was off (a rise, starts not back): cleared",
+      m5c.settings.get("counters")["silo_bad"] is None and C.silo_trusted(m5c.settings, 400.0) == 400.0)
+m5d = Monitor(d5, m5.mod)                          # another power loss: starts back AND the kg up: a new jump, not a set
+m5d.run(0, 10, ign=170, silo=420.0)
+check("1.0.14 a rise WITH the starts going back is a new jump, not a set",
+      m5d.settings.get("counters")["silo_bad"] is not None)
+m5e = Monitor(d5, m5.mod)                          # restart: only 4 kg higher (rounding, small change): not a set
+m5e.run(0, 10, ign=170, silo=424.0)
+check("1.0.14 a rise of 5 kg or less at a restart does not clear it",
+      m5e.settings.get("counters")["silo_bad"] is not None)
+m5f = Monitor(d5, m5.mod)                          # restart after 30 kg burned (a drop): S3 review fix, not a set
+m5f.run(0, 10, ign=175, silo=394.0)
+check("1.0.14 a drop at a restart (burned while off) still does not clear it",
+      m5f.settings.get("counters")["silo_bad"] is not None)
 
 # ---------------------------------------------------------------- 5) pellets: the sum survives deleted day files
 d = tempfile.mkdtemp()

@@ -351,6 +351,28 @@ try:
     check("ascii_digits", P.ascii_digits("٤٨ ２x²") == "48 2x²")
     pk.fails = 0
 
+    # ---------------------------------------------------------------- 1.0.14: wrong tries are forgotten after 24 h
+    fm = Clock(); fm.t = 5000.0
+    pf = P.PhoneCommands(nt, mod, Log(), clock=clk, start=False, mono=fm)
+    def wrong_try(pf):
+        pf.handle(msg(pf, "start")); pump(nt); c = pf.pending["code"]
+        r = pf.handle(msg(pf, f"{c} 000000")); pump(nt)
+        clk.t += P.DUP_S + 1; fm.t += P.DUP_S + 1
+        return r
+    rs = [wrong_try(pf), wrong_try(pf)]
+    fm.t += P.FAILS_FORGET_S + 1; clk.t += 60     # a day later (monotonic); the wall clock may say anything
+    rs.append(wrong_try(pf))
+    check(f"wrong tries a day apart do not add up to a lock {rs}", rs == ["wrong", "wrong", "wrong"] and pf.fails == 1)
+    rs = [wrong_try(pf), wrong_try(pf)]
+    check(f"fast guessing still locks after 3 tries {rs}", rs == ["wrong", "locked_now"])
+    fm2 = Clock(); fm2.t = 5000.0
+    pf = P.PhoneCommands(nt, mod, Log(), clock=clk, start=False, mono=fm2)
+    rs = [wrong_try(pf), wrong_try(pf)]
+    clk.t += 2 * 86400                             # the wall clock jumps 2 days (time sync): the count is kept
+    rs.append(wrong_try(pf))
+    check(f"a clock step does not reset the wrong tries {rs}", rs == ["wrong", "wrong", "locked_now"])
+    clk.t += P.LOCK_S + 10
+
     # ---------------------------------------------------------------- seen ids kept by age (chaos item 30)
     mono = Clock(); mono.t = 0.0
     pk = P.PhoneCommands(nt, mod, Log(), clock=clk, start=False, mono=mono)

@@ -418,7 +418,7 @@ short "Not understood" help, at most once a minute.
 **Safety:** anyone who knows the command topic **and** your PIN can start or stop your boiler; keep both to
 yourself. The monitor never sends your PIN; you type it only in your reply. The one-time code is new every time,
 works for 2 minutes and only once (an old "start" message sent again does nothing). One command waits at a time.
-3 wrong tries lock phone commands for 15 minutes, with an alert. A boiler in alarm is refused (and you are told);
+3 wrong tries within a day lock phone commands for 15 minutes, with an alert. A boiler in alarm is refused (and you are told);
 the phone never resets an alarm. The command goes the same way as from Home Assistant or the web page, and the
 boiler's own safety stays on. The PIN is shown only on the monitor's own page. The monitor only listens outwards to the
 ntfy server (no port is opened); the command topic is not sent to Home Assistant and not written in full to the

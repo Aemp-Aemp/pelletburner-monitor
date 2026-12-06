@@ -954,11 +954,16 @@ const updT=(k,v)=>String((UPD_TXT[LANG]||UPD_TXT.en)[k]||"").replace(/\{(\w+)\}/
 let UPD=null, UPD_BUSY=false, UPD_TIMER=0, UPD_WATCH=0, UPD_KEY0=null;       // the last api/update answer (null = no updater here); still at work?
 // the words for the state; "" when there is no updater on this machine
 function updStateText(){ const v=UPD&&UPD.view; if(!v) return ""; return updT(v.key,v)+(v.why?" "+updT("why_"+v.why,v):""); }
+// "Version" = the one that runs (status.json "version"), not update.json's "current" (only the updater's last word:
+// after a hand deploy it is the old version). The page calls updSetRun(j.version) with each status answer.
+let RUN_VER="";
+function updSetRun(ver){ ver=ver?String(ver).replace(/^v/,""):""; if(ver&&ver!==RUN_VER){ RUN_VER=ver; updDraw(); } }
+const updVerArgs=v=>RUN_VER?Object.assign({},v,{current:"v"+RUN_VER}):v;
 // the inside of the card: version, state, buttons (data-upd = check / retry / back), the short rule.
 // cls = the page's own button classes [main, second]
 function updCardHTML(cls){ const v=UPD&&UPD.view; if(!v) return "";
   const b=(what,label,c)=>`<button type="button" class="${c}" data-upd="${what}">${esc(label)}</button>`;
-  let h=`<div style="font-weight:700">${esc(updT("title"))}</div><div style="margin-top:4px;opacity:.75">${esc(updT("ver",v))}</div>`+
+  let h=`<div style="font-weight:700">${esc(updT("title"))}</div><div style="margin-top:4px;opacity:.75">${esc(updT("ver",updVerArgs(v)))}</div>`+
     `<div id="updState" data-key="${esc(v.key)}" aria-live="polite" style="margin-top:10px;font-weight:600">${v.busy?"⏳ ":""}${esc(updStateText())}</div>`+
     `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px">`;
   if(v.btn) h+=b(v.btn==="retry"?"retry":v.btn==="install"?"install":"check",updT("btn_"+v.btn,v),cls[0]);
@@ -1184,7 +1189,7 @@ const I18N = {
     // tiles
     tl_boiler:"Boiler", tl_flue:"Flue", tl_power:"Power", tl_fan:"Fan", tl_lux:"Flame",
     lux_sub:"0–156 · flame above 17", btn_ok:"Yes, continue", btn_cancel:"Cancel",
-    tl_silo:"Boiler silo counter", silo_own:"the boiler's own count, not your stock", tl_ign:"Ignitions", tl_out:"On now",
+    tl_silo:"Boiler silo counter", silo_own:"the boiler's own count, not your stock", silo_back:"went back after a power loss: set the silo on the boiler", tl_ign:"Ignitions", tl_out:"On now",
     u_rpm:"rpm", set_x:"target {x} °C", cmd_exp:"{x} % · expected {y} rpm", fan_ok_x:"speed OK ({p} % of normal)", fan_slow_x:"too slow ({p} % of normal)", fan_start:"not judged while starting", fan_steady:"judged only while burning steadily", u_h:"h", kgph_v:"{x} kg/h",
     modulating:"auto-adjusting", total:"total", auger:"Auger", igniter:"Igniter",
     // panel titles
@@ -1324,7 +1329,7 @@ const I18N = {
     conn_demo:"demo-data (ingen kontakt til monitoren)", conn_stale:"ingen nye data i {x}", conn_never:"ingen data fra kedlen endnu",
     tl_boiler:"Kedel", tl_flue:"Røggas", tl_power:"Ydelse", tl_fan:"Røgsuger", tl_lux:"Flamme",
     lux_sub:"0–156 · flamme over 17", btn_ok:"Ja, fortsæt", btn_cancel:"Annuller",
-    tl_silo:"Kedlens silotæller", silo_own:"kedlens egen tælling, ikke dit lager", tl_ign:"Optændinger", tl_out:"Tændt nu",
+    tl_silo:"Kedlens silotæller", silo_own:"kedlens egen tælling, ikke dit lager", silo_back:"gik tilbage efter strømsvigt: indstil siloen på kedlen", tl_ign:"Optændinger", tl_out:"Tændt nu",
     u_rpm:"o/min", set_x:"ønsket {x} °C", cmd_exp:"{x} % · forventet {y} o/min", fan_ok_x:"fart OK ({p} % af normal)", fan_slow_x:"for langsom ({p} % af normal)", fan_start:"vurderes ikke under opstart", fan_steady:"vurderes kun under jævn drift", u_h:"t", kgph_v:"{x} kg/t",
     modulating:"regulerer selv", total:"i alt", auger:"Snegl", igniter:"Tændelement",
     h_fsm:"Hvad kedlen laver", h_adv:"Tjek & råd", h_temps:"Temperaturer",
@@ -1454,6 +1459,7 @@ Object.assign(I18N.en, {
   ad_restarted:"after alarm {a}", ad_saved:"after alarm {a}", ad_gave_up:"{n} of {max} attempts used in 24 h",
   ad_not_allowed:"alarm {a}", ad_not_burning:"alarm {a}",
   wt_schedule_short_run:"Short run: {min} min (less than {limit} min)",
+  wt_boiler_counters_back:"The boiler lost power and its counters went back. Set the silo content on the boiler again.",
   wt_ash_plate_stuck_out:"The ash plate has not come back home for {s} s. Check that nothing blocks it, and check the ash-plate switch.",
   wt_ash_plate_alarm_out6:"Ash-plate alarm while the plate was out of its home position: the plate is stuck or the switch does not close. Look for ash or clinker in the way, then check the switch.",
   wt_ash_plate_alarm_out:"Alarm {alarm} came while the ash plate was out of its home position. Check the ash plate as well.",
@@ -1559,6 +1565,7 @@ Object.assign(I18N.da, {
   ad_restarted:"efter alarm {a}", ad_saved:"efter alarm {a}", ad_gave_up:"{n} af {max} forsøg brugt i døgnet",
   ad_not_allowed:"alarm {a}", ad_not_burning:"alarm {a}",
   wt_schedule_short_run:"Kort fyringsperiode: {min} min (under {limit} min)",
+  wt_boiler_counters_back:"Kedlen mistede strøm, og dens tællere gik tilbage. Indstil siloens indhold på kedlen igen.",
   wt_ash_plate_stuck_out:"Askepladen er ikke kommet hjem i {s} s. Se efter om noget blokerer den, og tjek askepladekontakten.",
   wt_ash_plate_alarm_out6:"Askeplade-alarm mens pladen var ude af sin hjemposition: pladen sidder fast, eller kontakten slutter ikke. Se efter aske eller slagger i vejen, og tjek så kontakten.",
   wt_ash_plate_alarm_out:"Alarm {alarm} kom mens askepladen var ude af sin hjemposition. Tjek også askepladen.",
@@ -2064,7 +2071,7 @@ function render(d, mode){
   const setS=(k,txt)=>{const e=document.getElementById("s_"+k);if(e)e.textContent=txt;};
   setS("boiler_c", d.setpoint!=null?t("set_x",{x:d.setpoint.toFixed(0)}):"");
   setS("fan_rpm", d.fan_pct!=null?t("cmd_exp",{x:d.fan_pct.toFixed(0),y:(d.fan_pct*27).toFixed(0)}):"");
-  setS("silo_kg", d.kgph!=null?t("kgph_v",{x:d.kgph.toFixed(2)}):t("silo_own"));
+  setS("silo_kg", siloBad?t("silo_back"):d.kgph!=null?t("kgph_v",{x:d.kgph.toFixed(2)}):t("silo_own"));
   setS("ignitions", t("total"));
   setS("aux", t("lux_sub"));
   setS("power_pct", d.state===4?t("modulating"):"");
@@ -2464,6 +2471,8 @@ async function poll(){
     monVer=j.version||monVer;
     lastNet=[j.net,j.now]; drawNet();
     setTxt("footVer", j.version?"Version "+j.version:"");   // same word in English and Danish
+    updSetRun(j.version);                                    // the update card shows the version that runs
+    siloBad=!!j.silo_bad;
     const firstSrv=!(SERVER&&SERVER.labels);
     SERVER={transitions:j.transitions, prev_state:j.prev_state, prealarm:j.prealarm,
             cfg_sync:j.cfg_sync, remote:j.remote, auto_reset:j.auto_reset, events:j.events,
@@ -3154,6 +3163,7 @@ function scatter(canvas, pts, xLabel, yLabel, xTick){
 var lastNet=null;
 function drawNet(){ const x=lastNet?netText(lastNet[0],lastNet[1]):"", b=document.getElementById("netBar");
   if(b){ setTxt("netText",x); b.classList.toggle("on",!!x); } }
+let siloBad=false;               // the boiler's counters went back (status.json silo_bad): a hint on the silo tile
 let monVer="";                  // the monitor's version (from status.json), for the lighting report
 document.addEventListener("click",e=>{ const b=e.target.closest('[data-lh="copy"]');
   if(b&&lastIgR&&lastIgR.help) lhCopy(lhReport(lastIgR.help,monVer),b); });

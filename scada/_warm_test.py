@@ -17,6 +17,8 @@ class Clock:
     t = datetime.datetime(2026, 11, 14, 4, 50).timestamp()
 CLK = Clock()
 F.time.time = lambda: CLK.t
+import burner_common as _C
+_C.MONO = lambda: CLK.t + 1e6     # 1.0.14: the warm-mode waits run on the monotonic clock
 
 
 class Mod:
@@ -261,5 +263,21 @@ check("mode off: no command", sent == [])
 s = F.Settings(tempfile.mkdtemp(), lambda *a: None)
 check("bad boost time refused", not s.update({"warm": {"boosts": ["25:00"]}})[0])
 check("bad stop % refused", not s.update({"warm": {"stop_pct": 5}})[0])
+# 1.0.14: a clock step forward (time sync after a boot without internet) does not shorten the low-power wait
+STEP = [0.0]
+_C.MONO = lambda: CLK.t + 1e6 - STEP[0]
+CLK.t = datetime.datetime(2026, 11, 13, 21, 0).timestamp()
+w, mod, sent, ev = setup()
+run(w, mod, 4, 60, pw=35)
+CLK.t += 300; STEP[0] += 300                       # the wall clock jumps 5 min, the monotonic clock does not
+feed(mod, 4, 35); w.tick()
+run(w, mod, 4, 30, pw=35)
+check("clock step forward: no stop before 2 min of real low power", sent == [])
+run(w, mod, 4, 60, pw=35)
+check("... and the stop after 2 min of real low power", sent == [("stop", "warm mode (low power)")])
+CLK.t -= 600; STEP[0] -= 600                       # a step back: the ticks go on (no 10-min hold)
+feed(mod, 4, 35); n0 = w.last_eval; w.tick()
+check("clock step back: the warm mode still ticks", w.last_eval != n0)
+_C.MONO = lambda: CLK.t + 1e6
 print("FAILED:", FAILED)
 sys.exit(1 if FAILED else 0)

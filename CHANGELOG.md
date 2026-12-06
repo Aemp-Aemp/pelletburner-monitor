@@ -4,6 +4,19 @@ What changed in each version of the pellet burner monitor. The newest version is
 The version is shown at the bottom of both pages, in Settings → About this monitor and in `/status.json` (`"version"`).
 A release is a git tag like `v1.0.0`; the Pi's auto-update only installs release tags.
 
+## 1.0.14
+
+### Fixed
+- The page server closes a connection that sends nothing for 30 s (a phone that left the Wi-Fi), so threads no longer pile up over weeks.
+- "Set the silo on the boiler again" now also clears when you set the silo while the monitor was not running.
+- The first start of 1.0.14 looks once through the kept history, in the background, for a counters jump the monitor missed (from before 1.0.13).
+- Both pages show the version that runs, also in the update card and after a hand deploy.
+- "With this plan, about a day" leaves out "Started by hand" and says so.
+- /classic: the silo tile says when the counters went back; /home and /classic use the same counters text.
+- A clock step (time sync) no longer shortens the heating plan's waits, or holds up the alerts' 1-minute checks.
+- Wrong phone PIN tries are forgotten after 24 hours. 3 wrong tries within a day still lock for 15 minutes.
+- A start or stop found at a restart is now sent as "found at restart", not as if it just happened.
+
 ## 1.0.13
 
 ### New

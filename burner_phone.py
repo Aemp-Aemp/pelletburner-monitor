@@ -21,6 +21,7 @@ import burner_notify as N
 CODE_S = 120                  # the one-time code is valid this long
 MAX_TRIES = 3                 # wrong code / PIN tries before the lock
 LOCK_S = 900                  # phone commands locked this long after MAX_TRIES wrong tries
+FAILS_FORGET_S = 24 * 3600    # wrong tries are forgotten this long after the first one (a typo last week does not count)
 READ_TIMEOUT = 75             # ntfy sends a keepalive every 45 s; nothing for this long = reconnect
 BACKOFF = (5, 10, 30, 60, 120, 300)
 _REPLY = re.compile(r"^([0-9]{4})\s+([0-9]{4,6})$")
@@ -111,6 +112,7 @@ class PhoneCommands:
         self.seen = collections.OrderedDict()   # message id -> mono when seen (kept SEEN_S)
         self.pending = None                     # {"cmd", "code", "until"}
         self.fails = 0
+        self.fail_mono = None                   # monotonic time of the first wrong try still counted
         self.locked_until = 0.0
         self.lock_told = False
         self.help_t = self.status_t = self.too_old_t = -1e12   # when "Not understood" / "status" / "too old" was answered
@@ -311,6 +313,11 @@ class PhoneCommands:
             code_ok = hmac.compare_digest(m.group(1), p["code"])
             pin_ok = F.check_pin(self.cfg().get("cmd_pin_hash"), m.group(2))
             if not (code_ok and pin_ok):
+                mono = self.mono()                       # monotonic: a clock step cannot wipe the count
+                if self.fails and (self.fail_mono is None or mono - self.fail_mono >= FAILS_FORGET_S):
+                    self.fails = 0                       # the earlier wrong tries were a day ago or more
+                if not self.fails:
+                    self.fail_mono = mono
                 self.fails += 1
                 if self.fails >= MAX_TRIES:
                     self.fails, self.pending = 0, None

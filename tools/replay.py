@@ -618,6 +618,7 @@ def main(argv=None):
     # clock steps (burner_common.clock_offset) follow the replay time: a replay at speed is no clock change
     mono0 = _real_mono() - clock.now()
     C.MONO = lambda: clock.now() + mono0
+    C.REPLAY = True                       # no one-time checks of the real history (CounterWatch)
     install_weather(F, a.data)
     feeder = Feeder(a.data, work, t_from, t_to, clock, {v: k for k, v in R.STATUS_NAMES.items()})
     rp = Replay(a, clock, feeder, work, t_from, t_to)

@@ -194,6 +194,14 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
                   po["marks"] == len(idata["warm_by"]["starts"]) > 0 and len(po["rows"]) == len(idata["pellets_period"]["periods"]) > 0
                   and all("kg" in r for r in po["rows"]))
             check(f"[{lang} {view}] plan: the card fits the screen", not po["wide"] and po["fits"])
+            # 1.0.14: the plan total leaves out "Started by hand" (made-up periods) and says so
+            tot = p2.evaluate("""()=>{const keep=INS; INS={cards:[{id:"pellets_period",data:{days:7,periods:[
+                {name:"Morning",kg:3},{name:null,kg:1.2},{name:null,hand:true,kg:0.4}]}}]};
+                const box=document.createElement('div'); box.innerHTML=perPeriodHTML(); INS=keep;
+                const tt=box.querySelector('#ppTotal'); return {lab:tt.querySelector('span').innerText,kg:tt.querySelector('b').innerText}}""")
+            check(f"[{lang} {view}] plan: the total leaves out 'Started by hand' and says so {tot}",
+                  tot["kg"].replace(",", ".") == "≈ 4.2 kg" and ("not counting started by hand" in tot["lab"]
+                                                                or "uden manuelle starter" in tot["lab"]))
             texts[("card", "plan", lang)] = po["text"]
             p2.evaluate("location.hash='#history'")
             p2.wait_for_selector("#cSPD svg", timeout=15000)

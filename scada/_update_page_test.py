@@ -63,6 +63,7 @@ WANT = {
            "now-on-new-version": "Nu på v1.1.0.", "went-back": "v1.2.0 virkede ikke her – gik tilbage til v1.1.0. Kedlen fik ikke forbindelse igen."},
 }
 DOWN = {"on": False}
+RUN = "v" + X.MONITOR_VERSION                         # the version that runs (status.json "version")
 
 
 def serve(route):
@@ -106,6 +107,9 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
         put()
         pg.goto(f"{rp.base}/home?replaybanner=0#settings/about", wait_until="load")
         pg.wait_for_selector("#updCard button[data-upd]", timeout=20000)
+        pg.wait_for_function("v=>document.getElementById('updLine').innerText.startsWith('Version '+v)", arg=RUN, timeout=20000)
+        check(f"[{lang}] home: the bottom line says the running version, whichever answer came first",
+              pg.evaluate("()=>document.getElementById('updLine').innerText").startswith("Version " + RUN))
         for name, kw in STATES.items():
             put(**kw)
             pg.evaluate("()=>updLoad()")
@@ -128,7 +132,11 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
                 shot(pg, "update-card-went-back-danish")
         check(f"[{lang}] home: no script errors", not errs, errs[:3])
         foot = pg.evaluate("()=>document.getElementById('updLine').innerText")
-        check(f"[{lang}] home: the line at the bottom has the version and the result", "v1.1.0" in foot and "v1.2.0" in foot, foot)
+        # 1.0.14: "Version" is the one that runs (status.json), not update.json's "current" (here v1.1.0); the
+        # result text still names the updater's versions
+        check(f"[{lang}] home: the line at the bottom has the running version and the result",
+              foot.startswith("Version " + RUN) and "v1.1.0" in foot and "v1.2.0" in foot, foot)
+        check(f"[{lang}] home: the card says the running version", ("Version " + RUN) in card(pg), card(pg))
 
         if lang == "en":
             # ---- one press: only the word goes out; the steps then show by themselves, across a restart
@@ -198,6 +206,8 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
         pc.goto(f"{rp.base}/classic?replaybanner=0", wait_until="load")
         pc.wait_for_selector("#updCard button[data-upd=back]", timeout=20000)
         check(f"[{lang}] classic: the same card", WANT[lang]["went-back"] in card(pc), card(pc))
+        check(f"[{lang}] classic: the card says the running version, not update.json's",
+              ("Version " + RUN) in card(pc) and "Version v1.1.0" not in card(pc), card(pc))
         put()
         os.remove(os.path.join(TMP, "update.json"))
         pc.evaluate("()=>updLoad()")

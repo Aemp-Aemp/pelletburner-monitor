@@ -18,7 +18,7 @@ from burner_common import (STATE_LABELS, STATE_WORDS, ALARM_TEXT, SOURCES, iso a
                            open_append, write_failed, write_ok, append_jsonl, clock_offset, clock_step,
                            forward_rows, silo_trusted)
 
-MONITOR_VERSION = "1.0.13"   # the top entry of CHANGELOG.md; on the pages, in /status.json and in Home Assistant
+MONITOR_VERSION = "1.0.14"   # the top entry of CHANGELOG.md; on the pages, in /status.json and in Home Assistant
 
 # ============================================================================ who started / stopped it
 # SOURCES (burner_common) is the one table of "source" names: the `source` field on a start / stop event

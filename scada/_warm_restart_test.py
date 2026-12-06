@@ -16,6 +16,8 @@ class Clock:
     t = 0.0
 CLK = Clock()
 F.time.time = lambda: CLK.t
+import burner_common as _C
+_C.MONO = lambda: CLK.t + 1e6     # 1.0.14: the warm-mode waits run on the monotonic clock
 def at(s):
     return datetime.datetime.strptime("2000-01-03 " + s, "%Y-%m-%d %H:%M:%S").timestamp()
 

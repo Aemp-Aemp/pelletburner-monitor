@@ -128,7 +128,7 @@ through `/api/settings`. Changes in Settings are saved at once.
   The answer to `status` has a small picture of today's graph (on by default, can be turned off; 07:00-22:00, at most one an hour).
 - **Start/stop from the phone** (optional, off): needs alerts on and a PIN (4-6 digits). Subscribe to the
   second topic, the **command topic**. Send `start` or `stop`; the monitor answers with a one-time code; reply
-  `<code> <PIN>` within 2 minutes. `status` needs no PIN. 3 wrong tries lock it for 15 minutes. A boiler in
+  `<code> <PIN>` within 2 minutes. `status` needs no PIN. 3 wrong tries within a day lock it for 15 minutes. A boiler in
   alarm is refused; the phone never resets an alarm.
 - **Settings without code changes:** copy `.env.example` to `.env`, remove `#` in front of a line, then
   `docker compose up -d`. Home Assistant: `BURNER_MQTT`, `BURNER_MQTT_USER`, `BURNER_MQTT_PASS` (see README).
@@ -151,7 +151,7 @@ through `/api/settings`. Changes in Settings are saved at once.
   the boiler off at the mains (unplug it or use the wall switch). After cleaning, power on and press "I cleaned
   the burner" on the page (History).
 - **Power cuts:** tolerated. The boiler's own counters (silo, starts) can jump back after a power cut; the
-  monitor notes it once and asks the owner to set the silo on the boiler again. Broken or half-written data
+  monitor notes it once and asks the owner to set the silo on the boiler again. The first start of 1.0.14 also looks once for such a jump in the kept history, in the background (`counters.hist_checked`). Broken or half-written data
   lines are skipped; settings and alert state fall back to their `.bak`. The Pi 4 has no clock battery: after a restart without internet its clock is behind until
   the internet is back, so plan times can be off.
 

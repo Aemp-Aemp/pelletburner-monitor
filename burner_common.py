@@ -178,6 +178,7 @@ def median(vals):
 # comes. A duration measured with the wall clock across such a jump is wrong by the jump.
 CLOCK_STEP_S = 5                    # the wall clock moved this much more than the monotonic clock: a clock step
 MONO = time.monotonic               # tools/replay.py puts its own replay clock here
+REPLAY = False                      # True in tools/replay.py (saved data, not a boiler): no one-time history checks
 
 
 def clock_mono():
