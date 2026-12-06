@@ -160,6 +160,92 @@ try:
     n._tell_start(d, wait=60, step=10, sleep=slept.append); pump(n)
     check("... but not longer than the wait, then the plain start message", slept == [10] * 6
           and [x["title"] for x in be.sent] == ["Monitor started"])
+
+    # ---------------------------------------------------------------- 'internet was down' is kept too (1.0.13)
+    d, st, be, n = make()
+    be.down = True
+    n.notify("net_down", now=t1, min=40, wifi=""); pump(n)
+    check("net_down that could not be sent is kept", [x["key"] for x in n.pending()] == ["net_down"])
+    s0 = n.status()
+    check("status: 1 waiting, no good send yet", s0["waiting"] == 1 and s0["last_ok_t"] is None)
+    be.down = False
+    n.flush()
+    check("... and sent when it works", n.pending() == [] and be.sent and be.sent[0]["title"] == "Monitor: internet was down")
+    s1 = n.status()
+    check("status: 0 waiting, time of the last good send", s1["waiting"] == 0
+          and abs((s1["last_ok_t"] or 0) - time.time()) < 5)
+    be.down = True
+    n.notify("alarm", now=t1, code=3, name="A"); pump(n)
+    check("status: a failed send keeps the last good time", n.status()["last_ok_t"] == s1["last_ok_t"]
+          and n.status()["waiting"] == 1)
+    be.down = False
+
+    # ---------------------------------------------------------------- only the newest daily summary waits
+    d, st, be, n = make()
+    for i, day in enumerate(("2026-11-30", "2026-12-01", "2026-12-02")):
+        n._keep({"key": "daily", "title": "Last 24 h", "body": day, "day": day, "at": t1 + i * 86400})
+    n._keep({"key": "alarm", "title": "A", "body": "a", "at": t1})
+    check("older daily summaries dropped from the queue", [(x["key"], x.get("day")) for x in n.pending()]
+          == [("daily", "2026-12-02"), ("alarm", None)])
+    # a queue kept by 1.0.12 (every daily summary waits): only the newest one is sent
+    d, st, be, n = make()
+    n.state["pending"] = [{"key": "daily", "title": "Last 24 h", "body": f"day {i}", "day": f"2026-11-{20 + i}",
+                           "at": t1 + i * 86400} for i in range(7)] + [{"key": "alarm", "title": "A", "body": "a",
+                                                                       "at": t1}]
+    n._save_state()
+    n = N.Notifier(st, types.SimpleNamespace(latest=None, optimiser=None, store=None), d, Log(), backend=be,
+                   sleep=lambda s: None, start=False)
+    check("old queue from 1.0.12: 7 daily summaries, 1 sent", n.flush() and len(be.sent) == 2
+          and sum("day 6" in x["body"] for x in be.sent) == 1 and not any("day 5" in x["body"] for x in be.sent))
+
+    # ---------------------------------------------------------------- one 'failed' log line per outage
+    d, st, be, n = make()
+    be.down = True
+    n.notify("alarm", now=t1, code=3, name="A"); pump(n)
+    for i in range(5):
+        n.flush()
+    fl = [x for x in n.log.lines if x.startswith("ntfy: failed")]
+    check("no connection: one 'failed' line, not one a minute", len(fl) == 1)
+    be.down = False
+    n.flush()
+    be.down = True
+    n.notify("alarm", now=t1 + 3600, code=4, name="B"); pump(n); n.flush()
+    fl = [x for x in n.log.lines if x.startswith("ntfy: failed")]
+    check("... a new outage logs again, and 'works again' between", len(fl) == 2
+          and "ntfy: sending works again" in n.log.lines)
+
+    # ---------------------------------------------------------------- the Pi online, the monitor's sends failing
+    import burner_ext as X
+    real_nt = X.net_trouble
+    try:
+        net = {"weak_min": 0, "down_min": 0}
+        X.net_trouble = lambda *a, **k: dict(net)
+        d, st, be, n = make()
+        tn = time.time()
+        n._check_net(tn)
+        be.down = True
+        n.notify("alarm", now=tn, code=3, name="A"); pump(n)
+        n._check_net(tn + 300)
+        check("send failing 5 min, Pi online: not yet shown", not n.status()["net_split"])
+        n._check_net(tn + 660); n._check_net(tn + 720)
+        check("send failing 10+ min, Pi online: shown on the page, logged once", n.status()["net_split"]
+              and sum("monitor can not reach" in x for x in n.log.lines) == 1)
+        be.down = False
+        n.flush()
+        check("a good send clears it", not n.status()["net_split"])
+        d, st, be, n = make()                         # the Pi itself was offline: that is not a split
+        be.down = True
+        net["down_min"] = 40
+        n._check_net(tn)
+        n.notify("alarm", now=tn, code=3, name="A"); pump(n)
+        n._check_net(tn + 900)
+        net["down_min"] = 0
+        n._check_net(tn + 960)
+        check("Pi just came back online: not shown at once", not n.status()["net_split"])
+        n._check_net(tn + 960 + 600)
+        check("... but after 10 min online with sends still failing", n.status()["net_split"])
+    finally:
+        X.net_trouble = real_nt
 finally:
     for x in dirs:
         shutil.rmtree(x, ignore_errors=True)

@@ -1,10 +1,10 @@
 """Auto-generated discoveries for the classic page ("Discoveries" tab). Reads the local data files (read only) and
-writes data/insights.json. Run any time:  py scada\\insights_gen.py
+writes data/insights.json. Run any time:  py scada\\insights_gen.py [data folder]
 Each card: {"id", "title": {en,da}, "text": {en,da}, "chart": {...} or None}.
 Chart types the page can draw: "bar" {labels, series:[{name:{en,da}, data, unit}]}, "stack" (same, stacked),
 "xy" {points:[[x,y],...], xlabel:{en,da}, ylabel:{en,da}}.
 New ideas are added as new functions in IDEAS at the bottom."""
-import json, glob, os, statistics, datetime, collections, math, sys
+import json, glob, os, statistics, datetime, collections, math, sys, itertools, bisect
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -16,20 +16,75 @@ STATE = {k: (C.STATE_WORDS[k], C.STATE_WORDS_DA[k]) for k in C.STATE_WORDS}     
 
 
 def load(prefix):
-    rows = []
-    for p in sorted(glob.glob(os.path.join(DATA, f"{prefix}-*.jsonl"))):
-        rows.extend(C.read_jsonl(p))
-    rows.sort(key=lambda r: r.get("epoch", 0))
-    return rows
+    """All rows of the small day files (events-*.jsonl) in file order, none going back in time."""
+    files = sorted(glob.glob(os.path.join(DATA, f"{prefix}-*.jsonl")))
+    rows = (r for p in files for r in C.read_jsonl(p) if isinstance(r.get("epoch"), (int, float)))
+    return list(C.forward_rows(rows))
+
+
+# Memory: the cards are built from at most MAX_DAYS days of rows, full rate (1 s, raw-*) for the newest RAW_DAYS
+# day files and the 10-s history (hist-*) before that, and each row keeps only the fields the cards use.
+# So a run needs about the same memory (about 100 MB) however many days are kept on disk.
+RAW_DAYS = 3
+MAX_DAYS = 31
+FIELDS = ("epoch", "state", "boiler_c", "flame", "fan_pct", "power_pct", "auger_on", "igniter_on", "din2",
+          "silo_kg", "fuel_gph")
+
+
+class Row:
+    """One saved row with only FIELDS, read like a dict (r["epoch"], r.get("state")); much smaller than a dict."""
+    __slots__ = FIELDS
+
+    def get(self, k, default=None):
+        return getattr(self, k, default)
+
+    def __getitem__(self, k):
+        try:
+            return getattr(self, k)
+        except AttributeError:
+            raise KeyError(k) from None
+
+
+def _rows_of(path, keep=None):
+    """The rows of one day file as Row objects, read one line at a time. keep(epoch) -> False drops a row.
+    Repeated values are shared (the same 32.0 or 1700 is stored once)."""
+    out, same = [], {}
+    for d in C.read_jsonl(path):
+        e = d.get("epoch")
+        if not isinstance(e, (int, float)) or (keep and not keep(e)):
+            continue
+        r = Row()
+        r.epoch = e
+        for k in FIELDS[1:]:
+            v = d.get(k)
+            if v is not None:
+                setattr(r, k, same.setdefault((type(v), v), v))
+        out.append(r)
+    return out
+
+
+def _day_files(prefix):
+    return sorted(glob.glob(os.path.join(DATA, f"{prefix}-*.jsonl")))
 
 
 def rows_best():
-    """Full-rate rows where we have them, the 10-s history elsewhere."""
-    raw, hist = load("raw"), load("hist")
-    if not raw:
-        return hist
-    t0 = raw[0]["epoch"]
-    return [r for r in hist if r["epoch"] < t0] + raw
+    """Full-rate rows for the newest RAW_DAYS day files, the 10-s history before that (MAX_DAYS days in all), in
+    file order without rows that go back in time (burner_common.forward_rows)."""
+    day = lambda p: os.path.basename(p).split("-", 1)[1]
+    raw, hist = _day_files("raw"), _day_files("hist")
+    days = sorted({day(p) for p in raw + hist})[-MAX_DAYS:]
+    raw = [p for p in raw if day(p) in days][-RAW_DAYS:]
+    fast = []
+    for p in raw:
+        fast.extend(_rows_of(p))
+    t0 = fast[0].epoch if fast else None
+    first = day(raw[0]) if raw else None
+    rows = []
+    for p in hist:
+        if day(p) in days and (first is None or day(p) <= first):
+            rows.extend(_rows_of(p, None if t0 is None else (lambda e: e < t0)))
+    rows.extend(fast)
+    return list(C.forward_rows(rows, key=lambda r: r.epoch))
 
 
 def segments(rows, gap=120):
@@ -47,25 +102,38 @@ def segments(rows, gap=120):
     return out
 
 
+def _points(rows):
+    """(epoch, state) once per time (the last row of a time wins), oldest first, one at a time. Rows in time order
+    (as rows_best gives them) need no dict of all times."""
+    if not all(a["epoch"] <= b["epoch"] for a, b in itertools.pairwise(rows)):
+        d = {}
+        for r in rows:
+            d[r["epoch"]] = r.get("state")
+        yield from sorted(d.items())
+        return
+    cur = None
+    for r in rows:
+        t = r["epoch"]
+        if cur is not None and cur[0] != t:
+            yield cur
+        cur = (t, r.get("state"))
+    if cur is not None:
+        yield cur
+
+
 def state_hours(rows, gap=120):
     """(local day, state, hours) pieces. Each row holds its state until the next row; rows with the same time count
-    once, a data gap > `gap` s counts nothing, and a piece past midnight is split, so no day gets more than 24 h."""
-    pts = {}
-    for r in rows:
-        pts[r["epoch"]] = r.get("state")
-    ts = sorted(pts)
-    out = []
-    for t, t2 in zip(ts, ts[1:]):
+    once, a data gap > `gap` s counts nothing, and a piece past midnight is split, so no day gets more than 24 h.
+    One piece at a time (no list of all pieces)."""
+    for (t, st), (t2, _) in itertools.pairwise(_points(rows)):
         if t2 - t > gap:
             continue
-        st = pts[t]
         while t < t2:
             day = datetime.date.fromtimestamp(t)
             midnight = datetime.datetime.combine(day + datetime.timedelta(days=1), datetime.time()).timestamp()
             end = min(t2, midnight)
-            out.append((day.isoformat(), st, (end - t) / 3600))
+            yield day.isoformat(), st, (end - t) / 3600
             t = end
-    return out
 
 
 def card(cid, en_t, da_t, en_x, da_x, chart=None, data=None):
@@ -345,7 +413,7 @@ def idea_cooling(rows):
 def idea_warm_by(rows, warm_c=60.0):
     """Did each 'warm by HH:MM' start make it? Minutes between reaching warm_c and the asked time."""
     out, seen = [], set()
-    for e in sorted(load("events"), key=lambda e: e.get("epoch") or 0):
+    for e in load("events"):
         why = str(e.get("why", ""))
         if e.get("type") != "warm" or e.get("what") != "start" or not why.startswith("warm by "):
             continue
@@ -407,6 +475,24 @@ def _settings():
 
 
 _hm = C.hhmm_to_min
+HAND = ("by hand",)          # the "Started by hand" row (a key no period name can have)
+HAND_SRC = ("phone", "web", "mqtt", "remote", "panel")     # sources (burner_common.SOURCES) of a start by a person
+OWN_SRC = ("boiler_min", "boiler_temp")                    # the boiler relit by itself
+
+
+def start_sources():
+    """[(epoch, source)] of the saved starts (transitions into OPSTART / TÆNDING), oldest first. Older events have
+    only a `cause` (the command's source text) or nothing."""
+    out = []
+    for e in load("events"):
+        if e.get("type") != "transition" or e.get("to") not in (2, 3) or e.get("from") in RUN_ST \
+                or not isinstance(e.get("epoch"), (int, float)):
+            continue
+        src, cause = e.get("source"), str(e.get("cause") or "")
+        if not src:
+            src = next((k for k in ("phone", "web", "mqtt") if cause.startswith(k)), None)
+        out.append((e["epoch"], src))
+    return out
 
 
 def idea_pellets_per_period(rows, days=7):
@@ -416,8 +502,20 @@ def idea_pellets_per_period(rows, days=7):
     periods = [p for p in ((_settings().get("warm") or {}).get("periods") or []) if p.get("on", True)]
     periods.sort(key=lambda p: _hm(p["start"]))
     OWN = ("Boiler on its own", "Kedlen selv")
+    BY_HAND = ("Started by hand", "Startet manuelt")
+    starts = start_sources()
+    st_t = [t for t, _ in starts]
 
     def which(t):
+        """Who started the burn that begins at t: the start's source from the events (a person -> HAND, the boiler
+        itself -> None), else (a plan start, or old data without a source) the plan period by the time of day."""
+        i = bisect.bisect_left(st_t, t - 60)
+        near = [starts[j] for j in range(i, min(i + 3, len(starts))) if abs(starts[j][0] - t) <= 60]
+        src = min(near, key=lambda x: abs(x[0] - t))[1] if near else None
+        if src in HAND_SRC:
+            return HAND
+        if src in OWN_SRC:
+            return None
         d = datetime.datetime.fromtimestamp(t)
         m = d.hour * 60 + d.minute
         for p in periods:
@@ -455,11 +553,11 @@ def idea_pellets_per_period(rows, days=7):
         e, kg = est[d], sum(silo[d].values())
         es = sum(e.values())
         use[d] = {n: v / es * kg * corr for n, v in e.items()} if kg > 0 and es > 0 else {n: v * corr for n, v in e.items()}
-    names = [p["name"] for p in periods] + [None]
+    names = [p["name"] for p in periods] + [HAND, None]
     tot = {n: sum(use[d].get(n, 0) for d in dlist) for n in names}
     names = [n for n in names if tot[n] > 0.05]
     allkg = sum(tot.values()) or 1
-    lab = lambda n, i: n if n else OWN[i]
+    lab = lambda n, i: BY_HAND[i] if n == HAND else n if n else OWN[i]
     parts_en = ", ".join(f"{lab(n, 0)} {tot[n] / len(dlist):.1f} kg" for n in names)
     parts_da = ", ".join(f"{lab(n, 1)} {tot[n] / len(dlist):.1f} kg".replace(".", ",") for n in names)
     top = max(names, key=lambda n: tot[n])
@@ -470,17 +568,20 @@ def idea_pellets_per_period(rows, days=7):
     lead_da = f"Den {datetime.date.fromisoformat(dlist[0]).strftime('%d/%m')}, det eneste hele døgn optaget indtil videre" if len(dlist) == 1 else f"Gennemsnit pr. dag de sidste {nd_da} der er optaget hele døgnet"
     en = (f"{lead_en}: {parts_en}. {lab(top, 0)} uses the most ({share} %). "
           "Each burn counts for the plan period that started it" + ("; 'Boiler on its own' is when the boiler relit "
-          "by itself to keep its water warm" if None in names else "") + ". Sorted with today's heating plan.")
+          "by itself to keep its water warm" if None in names else "") + ("; 'Started by hand' is a start from the phone, "
+          "the web page, Home Assistant or the boiler's panel" if HAND in names else "") + ". Sorted with today's heating plan.")
     da = (f"{lead_da}: {parts_da}. {lab(top, 1)} bruger mest ({share} %). "
           "Hver fyring tæller for den periode i varmeplanen der startede den" + ("; 'Kedlen selv' er når kedlen "
-          "selv tændte for at holde vandet varmt" if None in names else "") + ". Sorteret efter varmeplanen som den er i dag.")
+          "selv tændte for at holde vandet varmt" if None in names else "") + ("; 'Startet manuelt' er en start fra "
+          "telefonen, websiden, Home Assistant eller kedlens panel" if HAND in names else "") + ". Sorteret efter varmeplanen som den er i dag.")
     return card("pellets_period", "Pellets per heating-plan period", "Piller pr. periode i varmeplanen", en, da,
                 {"type": "stack", "labels": [datetime.date.fromisoformat(d).strftime("%d/%m") for d in dlist],
                  "series": [{"name": {"en": lab(n, 0), "da": lab(n, 1)}, "unit": "kg",
                              "data": [round(use[d].get(n, 0), 1) for d in dlist]} for n in names]},
-                # kg a day per period, in the plan's order; name None = the boiler relit on its own
-                data={"days": len(dlist), "periods": [{"name": n, "kg": round(tot[n] / len(dlist), 1),
-                                                       "share": round(100 * tot[n] / allkg)} for n in names]})
+                # kg a day per period, in the plan's order; name None = the boiler relit on its own, hand = started by a person
+                data={"days": len(dlist), "periods": [{"name": None if n == HAND else n, "kg": round(tot[n] / len(dlist), 1),
+                                                       "share": round(100 * tot[n] / allkg), **({"hand": True} if n == HAND else {})}
+                                                      for n in names]})
 
 
 def idea_power_levels(rows, days=7):
@@ -586,4 +687,13 @@ def main():
 
 
 if __name__ == "__main__":
+    # the monitor runs this as its own low-priority process:  insights_gen.py <data folder>
+    if len(sys.argv) > 1:
+        DATA = sys.argv[1]
+        OUT = os.path.join(DATA, "insights.json")
+    if hasattr(os, "nice"):
+        try:
+            os.nice(19)                              # the boiler link always comes first
+        except OSError:
+            pass
     main()

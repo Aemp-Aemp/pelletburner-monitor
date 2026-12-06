@@ -400,6 +400,15 @@ class Module:
         except Exception as e:
             print(f"# extension error: {e!r}", flush=True)
 
+    def silent_s(self):
+        """Seconds since the last frame (None before the first). On the monotonic clock, so a clock step (time sync
+        after a boot without internet) is no silence; a replay runs on its own clock (time.time)."""
+        if not self.last_rx_mono:
+            return None
+        if REPLAY is not None:
+            return time.time() - self.last_rx
+        return time.monotonic() - self.last_rx_mono
+
     def note_rx(self):
         """A frame from the controller: for the SCADA "connected" flag, and data/last_rx for the updater. The page and
         the serial link are independent: the file shows the monitor still talks to the boiler when its page is silent.
@@ -1152,6 +1161,67 @@ class RotatingLogger(Logger):
 SERIAL_GLOBS = ("/dev/serial/by-id/*", "/dev/ttyUSB*", "/dev/ttyACM*")
 
 
+class InsightsRunner:
+    """The Discoveries tab (scada/insights_gen.py -> insights.json), rebuilt at most once an hour in its own
+    low-priority process (nice 19). The serial loop only calls tick(): it compares two numbers and may start a
+    helper thread, so it never waits on the run, and the run's memory goes back to the system when it ends.
+    After a start it runs 2 min in, only when the saved cards are missing or over an hour old."""
+    EVERY_S = 3600
+    FIRST_S = 120              # after a start, when the cards are stale
+    TIMEOUT_S = 900            # a run that takes longer is stopped
+
+    def __init__(self, script, data_dir, log, python=None, mono=time.monotonic):
+        self.script, self.data_dir, self.log = script, data_dir, log
+        self.python, self.mono = python or sys.executable, mono
+        self.busy = False
+        out = os.path.join(data_dir or os.path.join(os.path.dirname(script), "..", "data"), "insights.json")
+        try:
+            age = time.time() - os.path.getmtime(out)
+        except OSError:
+            age = None
+        wait = self.FIRST_S if age is None or not 0 <= age < self.EVERY_S else max(self.FIRST_S, self.EVERY_S - age)
+        self.next = mono() + wait
+
+    def tick(self):
+        if self.busy or self.mono() < self.next:
+            return False
+        self.next, self.busy = self.mono() + self.EVERY_S, True
+        try:
+            threading.Thread(target=self._run, daemon=True, name="insights").start()
+        except Exception:
+            self.busy = False                    # no thread: try again at the next run time
+            raise
+        return True
+
+    def _run(self):
+        import subprocess
+        t, p = self.mono(), None
+        try:
+            p = subprocess.Popen([self.python, self.script] + ([self.data_dir] if self.data_dir else []),
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                 text=True, errors="replace")
+            try:
+                out, _ = p.communicate(timeout=self.TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                out, _ = p.communicate()
+                self.log(f"# insights: stopped after {self.TIMEOUT_S} s")
+            for line in (out or "").strip().splitlines()[-5:]:
+                self.log(f"# insights: {line} ({self.mono() - t:.0f} s)" if "cards from" in line else f"# insights: {line}")
+            if p.returncode:
+                self.log(f"# insights error: exit code {p.returncode}")
+        except Exception as e:
+            self.log(f"# insights error: {e!r}")
+            if p is not None and p.poll() is None:  # never leave the child running on its own
+                try:
+                    p.kill()
+                    p.wait(timeout=10)
+                except Exception:
+                    pass
+        finally:
+            self.busy = False
+
+
 def find_port(spec):
     """Turn --port into a device path. Returns (path, note).
 
@@ -1503,12 +1573,14 @@ def main():
             log(f"{ts()}  RC   ignored unknown remote_cmd {cmd!r} (use start / stop).")
 
     tick_last = 0.0
-    insights_last = [time.time() - 3570]       # first Discoveries refresh ~30 s after start, then hourly
+    # Discoveries tab: rebuilt hourly from the data files in a separate low-priority process (InsightsRunner)
+    insights = None if REPLAY is not None else InsightsRunner(
+        os.path.join(here, "scada", "insights_gen.py"), mod.store.dir if mod.store is not None else None, log)
     def tick():
         """Once a second: trigger file, settings-sync timers."""
         nonlocal tick_last
         now = time.time()
-        if now - tick_last < 1.0:
+        if 0 <= now - tick_last < 1.0:          # a clock stepped back must not stop the ticks until it catches up
             return
         tick_last = now
         poll_remote_cmd()
@@ -1532,21 +1604,11 @@ def main():
                 mod.weather.tick()
             except Exception as e:
                 log(f"# weather error: {e!r}")
-        if REPLAY is None and time.time() - insights_last[0] > 3600:      # Discoveries tab: regenerate from the data files every hour
-            insights_last[0] = time.time()
-            def _insights():
-                try:
-                    import importlib.util
-                    spec = importlib.util.spec_from_file_location("insights_gen", os.path.join(here, "scada", "insights_gen.py"))
-                    m = importlib.util.module_from_spec(spec)
-                    spec.loader.exec_module(m)
-                    if mod.store is not None:              # the real data folder (--data-dir), also for the output
-                        m.DATA = mod.store.dir
-                        m.OUT = os.path.join(mod.store.dir, "insights.json")
-                    m.main()
-                except Exception as e:
-                    log(f"# insights error: {e!r}")
-            threading.Thread(target=_insights, daemon=True, name="insights").start()
+        if insights is not None:
+            try:
+                insights.tick()                  # never waits: the run is another process
+            except Exception as e:
+                log(f"# insights error: {e!r}")
         if mod.scheduler:
             try:
                 mod.scheduler.tick()
@@ -1574,13 +1636,15 @@ def main():
                 warned = str(e)
             time.sleep(5)
     SILENT_REOPEN_S = 20          # the board polls every ~1 s; this long without a byte = dead link
-    last_byte = last_reopen = time.time()
+    # silence on the monotonic clock, so a clock step (NTP after boot) is no silence; a replay runs on its own clock
+    mono = time.time if REPLAY is not None else time.monotonic
+    last_byte = last_reopen = mono()
     try:
         while not a.duration or time.time() - t0 < a.duration:
             tick()
             try:
                 data = s.read(256)
-                now_r = time.time()
+                now_r = mono()
                 if data:
                     last_byte = now_r
                 elif now_r - last_byte > SILENT_REOPEN_S and now_r - last_reopen > SILENT_REOPEN_S:
@@ -1613,8 +1677,9 @@ def main():
                 continue
             for f in sp.feed(data):
                 n_in += 1
-                if mod.cfg_sync and mod.last_rx and time.time() - mod.last_rx > 8:   # a board reboot takes ~10-15 s
-                    mod.cfg_sync.request_check(f"controller was silent {time.time() - mod.last_rx:.0f} s (power cycle?)")
+                quiet = mod.silent_s() if mod.cfg_sync else None
+                if quiet is not None and quiet > 8:                            # a board reboot takes ~10-15 s
+                    mod.cfg_sync.request_check(f"controller was silent {quiet:.0f} s (power cycle?)")
                 mod.note_rx()                      # the SCADA "connected" flag, data/last_rx for the updater
                 if f.hdr1 is not None and not f.crc_ok: n_bad += 1
                 if not a.no_log_frames:

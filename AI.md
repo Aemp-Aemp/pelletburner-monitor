@@ -82,7 +82,9 @@ Now (new, not tested on a real Pi): the known Wi-Fi connections get `connection.
 forever) and `802-11-wireless.powersave 2` (power save off), plus `/etc/NetworkManager/conf.d/pelletpi-wifi.conf`;
 a watchdog (`pelletpi-wifi-watchdog.timer`, every minute) joins the known Wi-Fi again after 3 min, turns the radio
 off/on after 5 min, reloads the `brcmfmac` driver when scans keep failing, and lets `pelletpi-setup` open after
-10 min. Events: `data/wifi-watchdog.jsonl`. Off: `WIFI_WATCHDOG=no` in `pelletpi/settings.txt`. An existing Pi gets
+10 min. A known Wi-Fi in range is joined instead of opening the hotspot; after 2 unused rounds the hotspot opens
+only every 30-60 min. When online, the watchdog copies the host's `/etc/resolv.conf` into the container's copy (a
+container started while offline had no DNS: no alerts, no weather). Events: `data/wifi-watchdog.jsonl`. Off: `WIFI_WATCHDOG=no` in `pelletpi/settings.txt`. An existing Pi gets
 it with the next update, or `sudo sh pi/install-wifi-watchdog.sh`. Still lost: USB-C cable, `ssh <user>@10.55.0.1`,
 `journalctl -u NetworkManager -b`, `dmesg | grep brcmf`; check with `sudo /sbin/iw dev wlan0 get power_save`
 (iw is in /sbin). Restart the Pi only when the boiler is off or waiting.
@@ -148,9 +150,9 @@ through `/api/settings`. Changes in Settings are saved at once.
 - **Cleaning:** a stopped boiler still runs the fan at about 25 %. Before cleaning the burner or the fan, switch
   the boiler off at the mains (unplug it or use the wall switch). After cleaning, power on and press "I cleaned
   the burner" on the page (History).
-- **Power cuts:** tolerated. The boiler's own counters (silo, starts) can jump after a power cut; the monitor
-  ignores such jumps. Broken or half-written data lines are skipped; settings and alert state fall back
-  to their `.bak`. The Pi 4 has no clock battery: after a restart without internet its clock is behind until
+- **Power cuts:** tolerated. The boiler's own counters (silo, starts) can jump back after a power cut; the
+  monitor notes it once and asks the owner to set the silo on the boiler again. Broken or half-written data
+  lines are skipped; settings and alert state fall back to their `.bak`. The Pi 4 has no clock battery: after a restart without internet its clock is behind until
   the internet is back, so plan times can be off.
 
 ## 5. Troubleshooting

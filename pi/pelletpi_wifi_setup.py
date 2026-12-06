@@ -4,7 +4,9 @@
 When the Pi has had no network (no cable, no Wi-Fi) for 3 minutes, it opens an open Wi-Fi "pelletpi-setup".
 After a network was lost (the Pi was online before), it waits 10 minutes instead, so the Wi-Fi watchdog
 (pelletpi_wifi_watchdog.py) can reconnect first, and then uses shorter rounds (5 minutes on without a visitor,
-5 minutes off to try the known networks).
+5 minutes off to try the known networks). A known Wi-Fi saved on the Pi counts as "was online" after a restart too.
+When a known Wi-Fi is in range, it is joined and no hotspot opens. With a known Wi-Fi saved, after 2 rounds
+nobody came to, the hotspot opens only every 30 minutes (every 60 minutes after 4 rounds).
 Join it with a phone and open http://10.42.0.1:8099: pick your home Wi-Fi, type its password, Save.
 The hotspot turns off after a successful join, or after 15 minutes without a visitor (then the Pi tries its
 known networks and comes back every 10 minutes while still offline). Never while a network works.
@@ -26,6 +28,8 @@ RETRY = 600         # s before the hotspot opens again while still offline
 LOST_FOR = 600      # after a lost network: s without network before the hotspot opens (watchdog goes first)
 LOST_IDLE = 300     # after a lost network: s without a visitor before the hotspot turns off
 LOST_RETRY = 300    # after a lost network: s off (the Pi tries its known networks) before it opens again
+LATE_RETRY = 1800   # a known Wi-Fi exists and 2 rounds in a row nobody came: s off before the next round
+LATE_RETRY_LONG = 3600   # ... after 4 such rounds
 JOIN_WAIT = 60      # s to join the chosen Wi-Fi
 
 
@@ -99,6 +103,38 @@ def scan(dev):
         if f[0] not in best or sig > best[f[0]][1]:
             best[f[0]] = (f[0], sig, f[2] not in ("", "--"))
     return sorted(best.values(), key=lambda n: -n[1])
+
+
+def known_wifi(used_only=False):
+    """Wi-Fi client connections NetworkManager knows: [(uuid, network name)]. Picked by type and mode, not by name;
+    the names are only used here to compare with a scan and are never logged or saved. used_only: only connections
+    that have connected before (TIMESTAMP above 0); Imager's Wi-Fi on a fresh card with a mistyped password has 0."""
+    code, out = run(["nmcli", "-t", "-f", "UUID,TYPE,TIMESTAMP", "connection", "show"])
+    cons = []
+    for ln in out.splitlines() if code == 0 else []:
+        f = fields(ln)
+        if len(f) >= 3 and f[1] == "802-11-wireless":
+            ts = int(f[2]) if f[2].isdigit() else 0
+            if ts > 0 or not used_only:
+                cons.append((ts, f[0]))
+    known = []
+    for _, uuid in sorted(cons, reverse=True):
+        code, out = run(["nmcli", "-t", "-f", "802-11-wireless.ssid,802-11-wireless.mode", "connection", "show", uuid])
+        p = dict(ln.partition(":")[::2] for ln in out.splitlines()) if code == 0 else {}
+        net = p.get("802-11-wireless.ssid", "").strip().replace("\\:", ":").replace("\\\\", "\\")  # -t escapes
+        if net and net != HOTSPOT and p.get("802-11-wireless.mode", "").strip() != "ap":
+            known.append((uuid, net))
+    return known
+
+
+def try_known(dev, nets, known):
+    """A known network is in the scan: 'connection up' for it (by UUID). True when the Pi is online after it."""
+    seen = {n[0] for n in nets}
+    for uuid, net in known:
+        if net in seen and run(["nmcli", "-w", "40", "connection", "up", "uuid", uuid, "ifname", dev],
+                                timeout=60)[0] == 0 and online(devices()):
+            return True
+    return False
 
 
 def hotspot_up(dev):
@@ -247,10 +283,20 @@ def serve(state, port=None, host=None):
 
 
 # ---------------------------------------------------------------- main loop
-def setup_round(dev, error="", idle_max=None):
-    """One hotspot round. Returns 'joined', 'online' (cable), 'wrong:<name>' (join failed) or 'idle' (nobody came)."""
+def setup_round(dev, error="", idle_max=None, known=None):
+    """One hotspot round. Returns 'joined', 'online' (cable), 'wrong:<name>' (join failed), 'idle' (nobody came),
+    or, when a known network is in the scan (`known` from known_wifi()): 'known' (joined it, no hotspot) or
+    'known_failed' (it is there but the join failed; no hotspot this round)."""
     idle_max = IDLE_MAX if idle_max is None else idle_max
-    state = State(scan(dev))
+    nets = scan(dev)
+    if known and {n[0] for n in nets} & {k[1] for k in known}:
+        log("a known Wi-Fi is in range: joining it, no hotspot this round")
+        if try_known(dev, nets, known):
+            log("joined the known Wi-Fi")
+            return "known"
+        log("could not join the known Wi-Fi")
+        return "known_failed"
+    state = State(nets)
     state.error = error
     if not hotspot_up(dev):
         log("could not start the hotspot")
@@ -298,14 +344,18 @@ def main(rounds=None):
         return 0
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))   # finally-blocks take the hotspot down
     offline_since = time.time()
-    was_online = False      # online since this service started: a later outage is a lost network
+    # online since this service started, or a known Wi-Fi that has connected before (after a restart): an outage is
+    # a lost network. A fresh card's Wi-Fi with a wrong password never connected: the hotspot comes after 3 min.
+    was_online = bool(known_wifi(used_only=True))
     next_round = 0          # after a round nobody came to: not again before this time
+    idle = 0                # rounds in a row nobody came to
+    known_fails = 0         # rounds in a row a known Wi-Fi was in range but would not join
     error = ""
     try:
         while rounds is None or rounds > 0:
             devs = devices()
             if online(devs):
-                offline_since, error, next_round, was_online = None, "", 0, True
+                offline_since, error, next_round, was_online, idle, known_fails = None, "", 0, True, 0, 0
                 time.sleep(30)
                 continue
             now = time.time()
@@ -315,17 +365,36 @@ def main(rounds=None):
             if not dev or now - offline_since < wait or now < next_round:
                 time.sleep(30)
                 continue
-            res = setup_round(dev, error, LOST_IDLE if was_online else IDLE_MAX)
+            known = known_wifi(used_only=True)
+            # a known Wi-Fi in range is joined instead of opening the hotspot; after 3 failed joins in a row the
+            # hotspot opens anyway (the router's password may have changed)
+            forced = known_fails >= 3
+            res = setup_round(dev, error, LOST_IDLE if was_online else IDLE_MAX,
+                              known=None if forced else known)
             if rounds is not None:
                 rounds -= 1
             if res.startswith("wrong:"):
                 error = res[6:]
                 continue
             error = ""
-            if res == "idle":            # NetworkManager and the watchdog try the known networks meanwhile
-                next_round = time.time() + (LOST_RETRY if was_online else RETRY)
+            if res == "known_failed":
+                known_fails += 1
+                next_round = time.time() + LOST_RETRY
+            elif res == "idle" and forced:
+                # the known Wi-Fi is there but will not join (new router password?): one more join try, then the
+                # hotspot again; these rounds do not count towards the 30 / 60 min pause
+                known_fails = 2
+                next_round = time.time() + LOST_RETRY
+            elif res == "idle":          # NetworkManager and the watchdog try the known networks meanwhile
+                idle += 1
+                known_fails = 0
+                if known and idle >= 2:   # a known Wi-Fi that is just gone for now: the hotspot only now and then
+                    retry = LATE_RETRY_LONG if idle >= 4 else LATE_RETRY
+                else:
+                    retry = LOST_RETRY if was_online else RETRY
+                next_round = time.time() + retry
             else:
-                offline_since = None
+                offline_since, idle, known_fails = None, 0, 0
     finally:
         hotspot_down()
 

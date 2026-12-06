@@ -15,9 +15,10 @@ import json, os, socket, struct, threading, time, datetime, glob, collections
 # the shared tables and helpers (one copy: burner_common.py); the old names stay usable from this module
 from burner_common import (STATE_LABELS, STATE_WORDS, ALARM_TEXT, SOURCES, iso as _now_iso, to_float as _num,
                            rows_of, read_json, write_json_atomic, parse_jsonl_line, parse_jsonl_records,
-                           open_append, write_failed, write_ok, append_jsonl)
+                           open_append, write_failed, write_ok, append_jsonl, clock_offset, clock_step,
+                           forward_rows, silo_trusted)
 
-MONITOR_VERSION = "1.0.12"   # the top entry of CHANGELOG.md; on the pages, in /status.json and in Home Assistant
+MONITOR_VERSION = "1.0.13"   # the top entry of CHANGELOG.md; on the pages, in /status.json and in Home Assistant
 
 # ============================================================================ who started / stopped it
 # SOURCES (burner_common) is the one table of "source" names: the `source` field on a start / stop event
@@ -149,7 +150,9 @@ class Store:
         files = sorted(glob.glob(os.path.join(self.dir, f"{prefix}-????-??-??.jsonl")))[-days:]
         rows = collections.deque(maxlen=max_rows)
         for p in files:
-            rows.extend(rows_of(p))   # skips a half-written last line after a power cut
+            got = rows_of(p)          # skips a half-written last line after a power cut
+            # history rows: none that go back in time (a boot with the clock behind, see forward_rows)
+            rows.extend(forward_rows(got) if prefix in ("hist", "raw") else got)
         return list(rows)
 
     def load_rows(self, n):
@@ -197,6 +200,7 @@ class Tracker:
         self.prealarm = store.load_prealarm() if store else None
         self.state = None
         self.since = None
+        self.since_off = None         # clock_offset() when `since` was set live (a clock step is taken off dwell_s)
         self.prev_state = None
         self.alarm = 0
         self.last_epoch = None        # time of the last row seen (to spot a link gap)
@@ -233,18 +237,22 @@ class Tracker:
             return
         gap = self.last_epoch is not None and now - self.last_epoch > self.LINK_GAP_S
         self.last_epoch = now
-        if self.state is None:                       # first row after (re)start: no transition
+        if self.state is None:                       # first row after (re)start
             self.state, self.since, self.alarm = st, now, al
-            if self.transitions and self.transitions[-1].get("to") == st:
-                self.since = self.transitions[-1].get("epoch") or now   # keep the real time-in-state
+            last = self.transitions[-1] if self.transitions else None
+            if last and last.get("to") == st:
+                self.since = last.get("epoch") or now   # keep the real time-in-state; no transition
+            elif last and last.get("to") is not None and st != 6:
+                self._changed_at_start(now, last, st, al)
             if (st == 6 or al) and not self._alarm_open(st, al):
                 self._alarm_at_start(now, st, al, hist)
             return
         if st != self.state:
+            dwell = now - self.since - clock_step(self.since_off) if self.since else None
             ev = {"type": "transition", "epoch": now, "t": _now_iso(now), "from": self.state, "to": st,
                   "from_label": STATE_LABELS.get(self.state, str(self.state)),
                   "to_label": STATE_LABELS.get(st, str(st)),
-                  "dwell_s": round(now - self.since, 1) if self.since else None, "alarm": al}
+                  "dwell_s": round(dwell, 1) if dwell is not None else None, "alarm": al}
             if self.cause_fn:
                 try:
                     c = self.cause_fn(self.state, st, now)
@@ -261,6 +269,7 @@ class Tracker:
                     ev["after_alarm"] = True
             self.transitions.append(ev)
             self.prev_state, self.state, self.since = self.state, st, now
+            self.since_off = clock_offset()
             self._emit(ev)
         if al and not self.alarm:
             self._freeze(now, al, hist)
@@ -281,6 +290,20 @@ class Tracker:
             return not al or not code or int(code) == al
         p = self.prealarm or {}
         return bool(p.get("alarm") == al and (not last or (p.get("epoch") or 0) >= (last.get("epoch") or 0)))
+
+    def _changed_at_start(self, now, last, st, al):
+        """The state changed while the monitor was not running (a restart, a power cut): log one step from the
+        last saved state to the state found now, marked 'at_start', so the log and the start records stay whole
+        (a start that was lighting before a power cut and burns after it gets its IGNITION -> DRIFT).
+        Who or what made the change is not known: no cause or source. A restart without a change logs nothing."""
+        frm = last.get("to")
+        d = now - (last.get("epoch") or now)
+        ev = {"type": "transition", "epoch": now, "t": _now_iso(now), "from": frm, "to": st,
+              "from_label": STATE_LABELS.get(frm, str(frm)), "to_label": STATE_LABELS.get(st, str(st)),
+              "dwell_s": round(d, 1) if d >= 0 else None, "alarm": al, "at_start": True}
+        self.transitions.append(ev)
+        self.prev_state = frm
+        self._emit(ev)
 
     def _alarm_at_start(self, now, st, al, hist):
         """The boiler was already in alarm when the monitor started: log it like a normal step into
@@ -928,31 +951,59 @@ def read_pi_health(data_dir, max_age_s=600):
 
 NET_WEAK_PCT = 35           # Wi-Fi signal under this (%) counts as weak
 _NET_CACHE = {}
+_NET_SPELL = {}             # data dir -> {key: (first bad epoch, newest bad epoch)}: a long outage is read back once
+
+
+def _health_back(data_dir):
+    """(record, deep) for the pi-health lines, newest first: the newest file's tail first (deep False), the rest and
+    older files (deep True) only when the caller walks that far back (a long outage)."""
+    oldest, deep = None, False
+    for p in sorted(glob.glob(os.path.join(data_dir, "pi-health-????-??-??.jsonl")), reverse=True):
+        for chunk in (98304, None):
+            try:
+                with open(p, "rb") as fh:
+                    fh.seek(0, 2)
+                    size = fh.tell()
+                    if chunk and size <= chunk:
+                        chunk = None
+                    fh.seek(size - chunk if chunk else 0)
+                    lines = fh.read().decode("utf-8", "replace").splitlines()
+            except OSError:
+                break
+            recs = sorted((r for ln in lines for r in parse_jsonl_records(ln) if _num(r.get("epoch"))),
+                          key=lambda r: r["epoch"], reverse=True)
+            for r in recs:
+                if oldest is None or r["epoch"] < oldest:
+                    oldest = r["epoch"]
+                    yield r, deep
+            deep = True
+            if chunk is None:
+                break
 
 
 def net_trouble(data_dir, now=None, cache_s=60):
-    """How long the Pi's network has been bad, from the newest pi-health lines: {"weak_min": n, "down_min": n}
+    """How long the Pi's network has been bad, from the pi-health lines: {"weak_min": n, "down_min": n}
     (0 = fine now). Weak = Wi-Fi signal under NET_WEAK_PCT %; down = no ping or no name lookup. None without
-    pi-health lines from the last 10 min. A gap of more than 10 min between lines ends a bad spell. Cached cache_s."""
+    pi-health lines from the last 10 min. A gap of more than 10 min between lines ends a bad spell. A spell is
+    followed back through older files (days), and its start is remembered so that is done once. Cached cache_s."""
     if not data_dir:
         return None
     now = time.time() if now is None else now
     hit = _NET_CACHE.get(data_dir)
     if hit and 0 <= now - hit[0] < cache_s:
         return hit[1]
-    recs = []
-    for p in sorted(glob.glob(os.path.join(data_dir, "pi-health-????-??-??.jsonl")))[-2:]:
-        try:
-            with open(p, "rb") as fh:
-                fh.seek(0, 2)
-                fh.seek(max(0, fh.tell() - 98304))
-                lines = fh.read().decode("utf-8", "replace").splitlines()
-        except OSError:
-            continue
-        recs += [r for ln in lines for r in parse_jsonl_records(ln) if _num(r.get("epoch"))]
-    recs.sort(key=lambda r: r["epoch"])
+    gen, buf = _health_back(data_dir), []
+
+    def at(i):
+        while len(buf) <= i:
+            x = next(gen, None)
+            if x is None:
+                return None, False
+            buf.append(x)
+        return buf[i]
     out = None
-    if recs and now - recs[-1]["epoch"] <= 600:
+    newest = at(0)[0]
+    if newest and now - newest["epoch"] <= 600:
         def weak(r):
             s = _num((r.get("net") or {}).get("wifi_signal"))
             return s is not None and s < NET_WEAK_PCT
@@ -960,14 +1011,23 @@ def net_trouble(data_dir, now=None, cache_s=60):
         def down(r):
             i = r.get("internet") or {}
             return i.get("ok") is False or i.get("dns_ok") is False
-        out = {}
+        out, memo = {}, _NET_SPELL.setdefault(data_dir, {})
         for key, bad in (("weak_min", weak), ("down_min", down)):
-            first, nxt = None, None
-            for r in reversed(recs):
-                if not bad(r) or (nxt is not None and nxt - r["epoch"] > 600):
+            first, nxt, m, i = None, None, memo.get(key), 0
+            while True:
+                r, deep = at(i)
+                if r is None or not bad(r) or (nxt is not None and nxt - r["epoch"] > 600):
+                    break
+                if deep and m and m[0] <= r["epoch"] <= m[1]:
+                    first = m[0]            # older than the newest lines, and the same spell as last time
                     break
                 first = nxt = r["epoch"]
-            out[key] = int((recs[-1]["epoch"] - first) // 60) + 1 if first is not None else 0
+                i += 1
+            if first is None:
+                memo.pop(key, None)
+            else:
+                memo[key] = (first, newest["epoch"])
+            out[key] = int((newest["epoch"] - first) // 60) + 1 if first is not None else 0
     _NET_CACHE[data_dir] = (now, out)
     return out
 
@@ -1291,6 +1351,8 @@ class MqttBridge:
         for k in ("state", "boiler_c", "flue_c", "power_pct", "silo_kg", "ignitions", "fan_rpm", "fan_pct",
                   "auger_on", "igniter_on"):
             f.setdefault(k, None)
+        if f.get("silo_kg") is not None:     # after the board restored old counters: the jump taken off (CounterWatch)
+            f["silo_kg"] = silo_trusted(getattr(self.mod, "settings", None), f["silo_kg"])
         st, al = f.get("state"), f.get("alarm") or 0
         try:
             st_i = int(st) if st is not None else None

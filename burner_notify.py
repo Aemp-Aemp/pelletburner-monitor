@@ -95,8 +95,8 @@ TEXTS = {
         "da": ("Monitor: svag Wi-Fi", "Monitorens Wi-Fi-signal har været svagt i {min} minutter. Flyt routeren "
                                       "eller Pi'en tættere på, eller brug et kabel.")}),
     "net_down": ("default", "globe_with_meridians", {        # sent when it is back: no message gets out without it
-        "en": ("Monitor: internet was down", "The monitor had no internet for {min} minutes. It works again.{wifi}"),
-        "da": ("Monitor: internettet var væk", "Monitoren havde intet internet i {min} minutter. Det virker igen.{wifi}")}),
+        "en": ("Monitor: internet was down", "The monitor had no internet for {dur}. It works again.{wifi}"),
+        "da": ("Monitor: internettet var væk", "Monitoren havde intet internet i {dur}. Det virker igen.{wifi}")}),
     "burner_start": ("low", "fire", {
         "en": ("Burner started", "The burner started.{who}"),
         "da": ("Brænderen startede", "Brænderen startede.{who}")}),
@@ -136,7 +136,19 @@ SWITCH = {"ash_bin": "ash", "ash_clean": "ash", "ash_plate": "ash", "pi_disk": "
 NET_TELL_MIN = 30              # weak Wi-Fi / no internet this long before a message
 # important messages that could not be sent (no internet) are kept in ntfy-state.json and sent when it is back,
 # oldest first, each with the time it happened; the others (burner start / stop, monitor started) are dropped
-KEEP = {"alarm", "alarm_clear", "link_lost", "link_back", "monitor_updated", "monitor_rolled_back", "daily"}
+def duration_text(minutes, lang="en"):
+    """90 -> "90 minutes", 300 -> "5 hours", 10000 -> "7 days" (Danish with lang "da")."""
+    m = max(0, int(round(minutes)))
+    da = lang == "da"
+    if m < 120:
+        return f"{m} {'minutter' if da else 'minutes'}"
+    if m < 48 * 60:
+        return f"{round(m / 60)} {'timer' if da else 'hours'}"
+    return f"{round(m / 1440)} {'dage' if da else 'days'}"
+
+
+KEEP = {"alarm", "alarm_clear", "link_lost", "link_back", "monitor_updated", "monitor_rolled_back", "daily", "net_down"}
+NET_SPLIT_S = 600              # the Pi is online but our own sends fail this long: the monitor has no DNS / internet
 PENDING_MAX = 50
 LATE = {"en": "at {t}: ", "da": "kl. {t}: "}
 NEW_VERSION = {"en": "the new version", "da": "den nye version"}
@@ -172,6 +184,8 @@ def message(key, lang="en", **p):
     """-> (title, body, priority, tags) for a message key in English or Danish."""
     prio, tags, tx = TEXTS[key]
     title, body = tx.get(lang) or tx["en"]
+    if "min" in p and "dur" not in p:              # "{dur}": the minutes as minutes, hours or days in this language
+        p = dict(p, dur=duration_text(p["min"], lang))
     for k, v in p.items():
         title, body = title.replace("{" + k + "}", str(v)), body.replace("{" + k + "}", str(v))
     return title, body.replace("{who}", "").replace("{wifi}", ""), prio, tags
@@ -423,6 +437,14 @@ class Notifier:
         self.state = self._load_state()
         self.last = self.state.get("last_result")
         self.t0 = time.time()
+        self.mono = time.monotonic     # "how long since" checks use this: a clock step (time sync) does not move it
+        self._t0_mono = self.mono()
+        self._ep_seen = self._ep_mono = None   # the newest boiler row seen, and when (monotonic) it came
+        self._mono_last = None         # monotonic time of the last check()
+        self._net_fail_mono = None     # first failed send for lack of a connection (monotonic), None after a good one
+        self._net_fail_logged = False  # one "failed" log line per outage, not one a minute
+        self._host_ok_mono = None      # since when pi-health says the Pi itself is online (monotonic)
+        self.net_split = False         # the Pi is online but the monitor can not reach the server (shown on the page)
         self.pi_on = set()             # Pi problems already told about (until they go away)
         self._pi_t = self._ash_t = 0.0
         self._graph_t = 0.0            # when the last status picture was made (at most one an hour)
@@ -547,6 +569,8 @@ class Notifier:
         """An important message that could not be sent: keep it (at most PENDING_MAX, the oldest go first)."""
         with self.lock:
             pend = self.state.setdefault("pending", [])
+            if item.get("key") == "daily":               # only the newest daily summary is worth sending later
+                pend[:] = [x for x in pend if x.get("key") != "daily"]
             pend.append({k: item.get(k) for k in ("key", "title", "body", "priority", "tags", "rk", "at", "day")
                          if item.get(k) is not None})
             del pend[:-PENDING_MAX]
@@ -570,6 +594,12 @@ class Notifier:
         """Send the kept messages, oldest first; stop at the first that fails for lack of a connection (it stays
         kept). One the server refuses for good (4xx) is dropped, so it can not hold up the rest. True when all went."""
         self._flush_asked = False
+        with self.lock:                                  # only the newest daily summary (1.0.12 kept them all)
+            p = self.state.get("pending") or []
+            dailies = [i for i, x in enumerate(p) if isinstance(x, dict) and x.get("key") == "daily"]
+            if len(dailies) > 1:
+                p[:] = [x for i, x in enumerate(p) if i not in dailies[:-1]]
+                self._save_state()
         while True:
             pend = self.pending()
             if not pend:
@@ -640,7 +670,10 @@ class Notifier:
                     self._again = e.retry or e.kind == "cert"   # worth another try later (no internet, clock)
                     self._result(item["key"], False, msg, e.kind)
                     short = msg if len(msg) <= 80 else msg[:77] + "..."
-                    self.log(f"ntfy: failed {item['key']}: {short}")
+                    if e.kind != "net" or not self._net_fail_logged:     # no connection: one line per outage
+                        self.log(f"ntfy: failed {item['key']}: {short}"
+                                 + (" (more failures are not logged until it works again)" if e.kind == "net" else ""))
+                    self._net_fail_logged = self._net_fail_logged or e.kind == "net"
                     if keep and item.get("key") in KEEP and (e.retry or e.kind == "cert"):
                         self._keep(item)                 # no internet / wrong clock: send it when it works again
                     elif keep and item.get("rk"):
@@ -684,8 +717,16 @@ class Notifier:
 
     def _result(self, key, ok, msg, kind=None):
         self.last = {"t": round(time.time()), "ok": ok, "what": key, "msg": msg, "kind": kind}
+        if ok:
+            if self._net_fail_logged:
+                self.log("ntfy: sending works again")
+            self._net_fail_mono, self._net_fail_logged, self.net_split = None, False, False
+        elif kind == "net" and self._net_fail_mono is None:
+            self._net_fail_mono = self.mono()
         with self.lock:
             self.state["last_result"] = self.last
+            if ok:
+                self.state["last_ok_t"] = self.last["t"]
             self._save_state()
 
     def _topic_changed(self):
@@ -736,13 +777,14 @@ class Notifier:
             except Exception as e:
                 self.log(f"# alerts: watch error {e!r}")
 
-    def check(self, now=None):
+    def check(self, now=None, mono=None):
         """Every few seconds: alarm, contact, silo; every minute Pi health; every 10 min ash; the daily summary."""
+        mono = self._mono(now) if mono is None else mono
         now = now or time.time()
         lat = getattr(self.mod, "latest", None) or {}
         f, ep = lat.get("fields") or {}, lat.get("epoch")
-        fresh = bool(ep) and now - ep <= LINK_LOST_S
-        self._check_link(now, ep, fresh)
+        fresh = self._fresh(ep, now, mono)
+        self._check_link(now, mono, fresh)
         if fresh:
             self._check_alarm(now, f)
             self._check_silo(f)
@@ -755,7 +797,7 @@ class Notifier:
                 except queue.Full:
                     pass
             self._check_pi(now)
-            self._check_net(now)
+            self._check_net(now, mono)
         if now - self._ash_t >= 600:
             self._ash_t = now
             self._check_ash(now)
@@ -766,12 +808,29 @@ class Notifier:
             self.state.update(kw)
             self._save_state()
 
-    def _check_link(self, now, ep, fresh):
+    def _mono(self, now=None):
+        """Monotonic seconds for "how long since" checks. Tests give a made-up wall clock `now`: it is mapped onto
+        the monotonic clock as if the wall clock never stepped."""
+        return self.mono() if now is None else self._t0_mono + (now - self.t0)
+
+    def _fresh(self, ep, now, mono):
+        """Data from the boiler in the last LINK_LOST_S, measured on the monotonic clock, so a clock step at time
+        sync gives no false "no contact". A row's age is read from the wall clock only the first time one is seen;
+        a new row later can not be older than the time since the last check."""
+        if ep and ep != self._ep_seen:
+            age = max(0.0, now - ep)
+            if self._ep_seen is not None and self._mono_last is not None:
+                age = min(age, max(0.0, mono - self._mono_last))
+            self._ep_seen, self._ep_mono = ep, mono - age
+        self._mono_last = mono
+        return bool(ep) and self._ep_mono is not None and mono - self._ep_mono <= LINK_LOST_S
+
+    def _check_link(self, now, mono, fresh):
         lost = self.state.get("link_lost")
         if not fresh and not lost:
-            since = ep or self.t0
-            if now - since > LINK_LOST_S:
-                told = self.notify("link_lost", now=now, min=round((now - since) / 60))
+            since = self._ep_mono if self._ep_seen else self._t0_mono
+            if mono - since > LINK_LOST_S:
+                told = self.notify("link_lost", now=now, min=round((mono - since) / 60))
                 self._set(link_lost=True, link_told=told)
         elif fresh and lost:
             if self.state.get("link_told"):
@@ -804,7 +863,8 @@ class Notifier:
             self._set(alarm_on=False, alarm=0, alarm_told=False)
 
     def _check_silo(self, f):
-        kg = F._f(f.get("silo_kg"))
+        # 1.0.13 (burner logic): not the stale higher kg after the boiler restored old counters (F.CounterWatch)
+        kg = burner_common.silo_trusted(self.settings, F._f(f.get("silo_kg")))
         if kg is None:
             return
         lim = self.cfg().get("silo_low_kg") or 50
@@ -835,8 +895,9 @@ class Notifier:
             elif good:
                 self.pi_on.discard(key)
 
-    def _check_net(self, now):
-        """Weak Wi-Fi for 30 min: a message at once. Internet down for 30 min: a message when it is back."""
+    def _check_net(self, now, mono=None):
+        """Weak Wi-Fi for 30 min: a message at once. Internet down for 30 min: a message when it is back.
+        The Pi online but our own sends failing for 10 min: net_split (the page shows it), logged once."""
         try:
             import burner_ext as X
             r = X.net_trouble(os.path.dirname(self.state_path) if self.state_path else None, now=now)
@@ -845,6 +906,17 @@ class Notifier:
         if not r:
             return
         weak, down = r.get("weak_min") or 0, r.get("down_min") or 0
+        mono = self._mono(now) if mono is None else mono
+        if down:
+            self._host_ok_mono = None
+        elif self._host_ok_mono is None:
+            self._host_ok_mono = mono                     # the Pi itself is online from here
+        split = (not down and self._net_fail_mono is not None
+                 and mono - max(self._net_fail_mono, self._host_ok_mono) >= NET_SPLIT_S)
+        if split and not self.net_split:
+            self.log("# alerts: the Pi has internet, but the monitor can not reach the alert server (no DNS?). "
+                     "Restart the monitor when the burner is off or waiting.")
+        self.net_split = split
         if weak >= NET_TELL_MIN and "net_weak" not in self.pi_on:
             self.pi_on.add("net_weak")
             self.notify("net_weak", now=now, min=weak)
@@ -948,4 +1020,7 @@ class Notifier:
             self.log(f"# phone commands: status error {e!r}")
             cmd = None
         return {"backend": self.backend.name, "subscribe_url": url, "qr_svg": svg, "last": self.last, "cert": cert,
-                "lang": self.lang(), "cmd": cmd}
+                "lang": self.lang(), "cmd": cmd, "net_split": self.net_split,
+                "waiting": len(self.pending()),           # kept messages waiting for the connection
+                "last_ok_t": self.state.get("last_ok_t") or ((self.last or {}).get("t") if (self.last or {}).get("ok")
+                                                             else None)}

@@ -1,5 +1,5 @@
 """A program restart inside a heating-plan window must not start the boiler again for a window already served
-(burning at the window start, then stopped by the period's own limit). Fake clock, no serial.
+(burning at the window start, then stopped at low power). Fake clock, no serial.
 Run: py scada\\_warm_restart_test.py"""
 import os, sys, tempfile, datetime
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -48,11 +48,12 @@ def run(w, mod, st, secs, pw=0, bc=60, step=5):
         w.tick()
 
 def burn_then_stop(d):
-    """Burning at 09:00, the period's 50 % limit applies, the web stops it at low power, the boiler goes STOPPET."""
+    """Burning at 09:00, the web stops it at low power (the normal 40 %: a period's own 50 % only holds for the burn
+    it starts itself, 1.0.13), the boiler goes STOPPET."""
     CLK.t = at("08:58:00")
     w, mod, sent, ev = make(d)
     run(w, mod, 4, 150, pw=70)                       # burning when the window opens
-    run(w, mod, 4, 180, pw=48)                       # 48 % <= the period's 50 %: stop after 2 min
+    run(w, mod, 4, 180, pw=38)                       # 38 % <= the normal 40 %: stop after 2 min
     stop_t = next((e["epoch"] for e in ev if e.get("type") == "warm" and e.get("what") == "stop"), None)
     run(w, mod, 0, 30)
     evs = [e for e in ev if e.get("type") == "warm"] + [{"type": "transition", "from": 4, "to": 0, "epoch": stop_t + 20}]
@@ -61,7 +62,7 @@ def burn_then_stop(d):
 # 1) today's case: burning at the window start -> stopped by the period limit -> restart -> no new start
 d = tempfile.mkdtemp()
 sent, evs = burn_then_stop(d)
-check("stopped by the period's own 50 % limit", sent == [("stop", "warm mode (low power)")])
+check("stopped by the normal 40 % limit", sent == [("stop", "warm mode (low power)")])
 CLK.t = at("09:04:00")
 w, mod, sent2, _ = make(d, evs, new=False)
 run(w, mod, 0, 25 * 60, bc=55)

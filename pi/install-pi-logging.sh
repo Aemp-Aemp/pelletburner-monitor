@@ -35,6 +35,8 @@ cat > /etc/systemd/journald.conf.d/pelletburner.conf <<'EOF'
 [Journal]
 Storage=persistent
 SystemMaxUse=200M
+SystemKeepFree=1G
+MaxFileSec=1week
 EOF
 
 systemctl daemon-reload

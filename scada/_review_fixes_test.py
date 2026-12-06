@@ -94,6 +94,29 @@ os.utime(p, (time.time() + 10, time.time() + 10))
 cs2.tick()
 check("10 empty file is an error, not 'in sync'", "error" in cs2.status and len(cs2.desired) == 16)
 
+# 1.0.13 review: the "controller was silent" check runs on the monotonic clock (a clock step is no silence)
+m = R.Module(0x01)
+check("1.0.13 silent_s: None before the first frame", m.silent_s() is None)
+m.note_rx()
+real_time = R.time.time
+R.time.time = lambda: real_time() + 3600              # the time sync sets the clock an hour forward
+try:
+    check("1.0.13 silent_s: a clock step is no silence", m.silent_s() < 8)
+finally:
+    R.time.time = real_time
+
+# 1.0.13 review: "already in alarm when the program started" only for the alarm found at start, not for every
+# step found at a restart (the pages have no JS engine here: the lines are checked as text)
+here = os.path.dirname(os.path.abspath(__file__))
+dash = open(os.path.join(here, "dashboard.html"), encoding="utf-8").read()
+home = open(os.path.join(here, "home.html"), encoding="utf-8").read()
+check("1.0.13 classic page: at_start text only for to===6 && from==null, else 'found at restart'",
+      'x.at_start ? (to===6&&from==null ? t("at_start") : t("found_restart"))' in dash
+      and dash.count('found_restart:"') == 2 and 'found_restart:"fundet ved genstart"' in dash)
+check("1.0.13 home page: the alarm path only for the alarm found at start; restart steps say so",
+      "tr[k].start&&tr[k].from==null" in home and home.count('found_restart:"') == 2
+      and '(e.at_start?t("found_restart"):"")' in home)
+
 for st, name in res:
     print(st, name)
 nfail = sum(1 for st, _ in res if st == "FAIL")

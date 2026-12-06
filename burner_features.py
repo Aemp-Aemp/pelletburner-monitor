@@ -17,7 +17,8 @@ from burner_ext import source_of
 from burner_common import (STATE_LABELS, STATES_ACTIVE as RUNNING, ALARM_NEVER_AUTO_RESET, FLAME_ON,
                            iso as _iso, to_int as _int, to_float as _f, hhmm_to_min, read_jsonl, rows_of,
                            append_jsonl, write_json_atomic, read_json, hist_files,
-                           write_text_atomic, finite_num as _num)
+                           write_text_atomic, finite_num as _num, clock_offset, clock_step, forward_rows, clock_mono,
+                           silo_trusted)
 
 _HHMM = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
@@ -80,6 +81,14 @@ def _day_in(x):
         return None
     v = _int(x)
     return v if v in range(7) else None
+
+
+def _day_ok(s):
+    """True for a day as "YYYY-MM-DD"."""
+    try:
+        return datetime.date.fromisoformat(s).isoformat() == s
+    except (TypeError, ValueError):
+        return False
 
 
 # ============================================================================ settings
@@ -246,8 +255,16 @@ DEFAULTS = {
     # off" (page only; nothing is ever sent to the boiler). Not editable through /api/settings.
     "minmode": {"last": None, "off_at": None},
     # heating plan: the period window already served ("YYYY-MM-DD#HH:MM"), so a program restart never starts it again.
+    # burn_stop / burn_name / burn_at: the "stop at" power of the period that started the burn now running (a restart
+    # keeps it). Not editable through /api/settings.
+    "warmstate": {"done_window": None, "at": None, "burn_stop": None, "burn_name": None, "burn_at": None},
+    # the boiler's own counters (CounterWatch): ign / silo = the last values seen (kept over a restart), silo_bad = the
+    # board restored an old snapshot after a power loss, so its silo kg is off by `off` until the owner sets it again.
     # Not editable through /api/settings.
-    "warmstate": {"done_window": None, "at": None},
+    "counters": {"ign": None, "silo": None, "silo_bad": None},
+    # pellets burned since a start time (Optimiser.burned_since), added up for the days that are finished, so it
+    # survives the clean-up of old day files: {"<start epoch>": {"to": first day not added yet, "kg": sum}}
+    "burn_sum": {},
     # the boiler's own type setting (cfg 033) changed: the boiler lights differently, so the "usual" lighting
     # times start again from `since` (old starts are kept). kedel = the last 033 value seen. Not editable on the web.
     "baseline": {"since": None, "why": "", "kedel": None},
@@ -326,9 +343,30 @@ class Settings:
                     if isinstance(mm.get(k), (int, float)) and not isinstance(mm.get(k), bool):
                         self.data["minmode"][k] = mm[k]
             ws = obj.get("warmstate")
-            if isinstance(ws, dict) and isinstance(ws.get("done_window"), str) and len(ws["done_window"]) <= 40:
-                self.data["warmstate"] = {"done_window": ws["done_window"],
-                                          "at": ws["at"] if isinstance(ws.get("at"), (int, float)) else None}
+            if isinstance(ws, dict):
+                d = self.data["warmstate"]
+                if isinstance(ws.get("done_window"), str) and len(ws["done_window"]) <= 40:
+                    d["done_window"] = ws["done_window"]
+                    d["at"] = ws["at"] if isinstance(ws.get("at"), (int, float)) else None
+                bst, bat = _int(ws.get("burn_stop")), ws.get("burn_at")
+                if bst is not None and 0 < bst <= 100 and isinstance(bat, (int, float)) and not isinstance(bat, bool):
+                    d["burn_stop"], d["burn_at"] = bst, bat
+                    d["burn_name"] = ws["burn_name"][:60] if isinstance(ws.get("burn_name"), str) else None
+            cn = obj.get("counters")
+            if isinstance(cn, dict):
+                for k in ("ign", "silo"):
+                    if _f(cn.get(k)) is not None and not isinstance(cn.get(k), bool):
+                        self.data["counters"][k] = cn[k]
+                sb = cn.get("silo_bad")
+                if isinstance(sb, dict) and isinstance(sb.get("at"), (int, float)):
+                    self.data["counters"]["silo_bad"] = {k: v for k, v in sb.items()
+                                                         if isinstance(v, (int, float)) and not isinstance(v, bool)}
+            bs_ = obj.get("burn_sum")
+            if isinstance(bs_, dict):
+                # kg through _f: a hand-edited "12.5" (text) is read as a number, never a TypeError here
+                self.data["burn_sum"] = {str(k): {"to": v["to"], "kg": _f(v["kg"])} for k, v in list(bs_.items())[-6:]
+                                         if isinstance(v, dict) and isinstance(v.get("to"), str) and _day_ok(v["to"])
+                                         and _f(v.get("kg")) is not None and _f(v["kg"]) >= 0}
             bl = obj.get("baseline")
             if isinstance(bl, dict):
                 for k in ("since", "kedel"):
@@ -880,8 +918,8 @@ class Scheduler:
 
     # -- events from the tracker -----------------------------------------------------------------
     def _on_event(self, ev):
-        if ev.get("type") != "transition":
-            return
+        if ev.get("type") != "transition" or ev.get("at_start"):
+            return                                 # (a change found at a restart: not a short run, not a hand stop)
         now, frm, to = ev["epoch"], ev.get("from"), ev.get("to")
         sch = self.settings.get("schedule")
         # short run: from OPSTART back to stopped/waiting/alarm
@@ -1136,20 +1174,78 @@ class IgnitionLog:
         elif data_dir:                               # after a restart: when the last burn ended (for "off for h")
             self.last_burn_end = last_burn_end(data_dir)
         self.cur = None
+        self._replay = False                         # True while saved rows are fed (feed_rows): no clock checks
+        if data_dir:
+            try:
+                self._reopen(data_dir)               # a restart in the middle of a start: carry it on
+            except Exception as e:                   # never stops the monitor from starting
+                self.cur = None
+                self.log(f"# ignitions: could not carry on the open start ({e!r})")
+        # the boiler's own counters (starts, silo kg) ride along here: this sees every live row
+        self.counters = CounterWatch(settings, log, getattr(mod, "note_event", None)) \
+            if data_dir and hasattr(settings, "set_internal") else None
         tracker.listeners.append(self._on_event)
 
+    _replay = False
+    counters = None
+
     def feed_rows(self, rows):
-        """Run saved rows (oldest first) through the same steps as live data: state changes, then the row."""
-        prev = None
-        for r in rows:
-            st = _int(r.get("state"))
-            if st is None or not r.get("epoch"):
-                continue
-            if prev is not None and st != prev:
-                self._on_event({"type": "transition", "from": prev, "to": st, "epoch": r["epoch"],
-                                "alarm": r.get("alarm")}, live=False, row=r)
-            prev = st
-            self.on_row(r)
+        """Run saved rows (oldest first) through the same steps as live data: state changes, then the row.
+        Rows that go back in time (a boot with the clock behind) are left out (forward_rows)."""
+        prev, was = None, self._replay
+        self._replay = True
+        try:
+            for r in forward_rows(rows):
+                st = _int(r.get("state"))
+                if st is None or not r.get("epoch"):
+                    continue
+                if prev is not None and st != prev:
+                    self._on_event({"type": "transition", "from": prev, "to": st, "epoch": r["epoch"],
+                                    "alarm": r.get("alarm")}, live=False, row=r)
+                prev = st
+                self.on_row(r)
+        finally:
+            self._replay = was
+
+    REOPEN_MAX_S = 2 * 3600          # a start older than this is not carried on after a restart
+
+    def _reopen(self, data_dir, now=None):
+        """After a restart (a power cut, an update) while a start was going on: the saved log ends in OPSTART /
+        IGNITION / PAUSESTOP with no record for that start. Make the open start again from the saved rows since it
+        began (raw-*, every second; else hist-*), so the record is written once, with the right time to flame, when
+        it ends (often by the 'at_start' step the Tracker logs for the state it finds). A normal restart after the
+        start was recorded, or with no start going on, does nothing."""
+        tr = [e for e in (getattr(self.tracker, "transitions", None) or []) if e.get("type", "transition") == "transition"]
+        if not tr or tr[-1].get("to") not in (2, 3, 5):
+            return
+        start = None
+        for e in reversed(tr):                       # the first start step of this run of starting states
+            frm, to = e.get("from"), e.get("to")
+            if to not in (2, 3, 5):
+                break
+            if (to == 2 and frm in (0, 1, 6)) or (to == 3 and frm in (1, 5)):
+                start = e
+        t0 = (start or {}).get("epoch")
+        now = now or time.time()
+        if not isinstance(t0, (int, float)) or not 0 <= now - t0 <= self.REOPEN_MAX_S:
+            return
+        if any(abs((r.get("epoch") or 0) - t0) < 1 for r in self.records):
+            return                                   # recorded already
+        day0 = datetime.date.fromtimestamp(t0).isoformat()
+        rows = []
+        for prefix in ("raw", "hist"):
+            # streamed: today's raw file holds a row a second; only the rows since the start are kept
+            rows = [r for d, p in hist_files(data_dir, prefix) if d >= day0 for r in forward_rows(_stream_rows(p))
+                    if isinstance(r.get("epoch"), (int, float)) and r["epoch"] >= t0]
+            if rows:
+                break
+        self._on_event(dict(start, type="transition"), live=False, row=rows[0] if rows else {})
+        if not self.cur:
+            return
+        self.cur["reopened"] = True
+        self.feed_rows(rows)
+        if self.cur:
+            self.log(f"# ignitions: carried on the start of {_iso(t0)} after a restart ({len(rows)} saved rows)")
 
     def _rebuild(self, data_dir):
         self.feed_rows(r for _, p in hist_files(data_dir) for r in rows_of(p))
@@ -1190,6 +1286,10 @@ class IgnitionLog:
         if frm in (4, 5, 7) and to in (0, 1, 6):
             self.last_burn_end = t
         starting = (to == 2 and frm in (0, 1, 6)) or (to == 3 and frm in (1, 5) and self.cur is None)
+        if starting and ev.get("at_start"):
+            # found starting at a restart (the Tracker's 'at_start' step): it began while the monitor was off, so
+            # its start time is not known. No record (one from the restart time would give a too short time to flame)
+            return
         if starting:
             lat = ((getattr(self.mod, "latest", None) or {}).get("fields") or {}) if live else (row or {})
             raw = ((getattr(self.mod, "latest_cfg", None) or {}).get("raw") or {}) if live else {}
@@ -1210,7 +1310,10 @@ class IgnitionLog:
             self.cur["wait_from"] = t                # the boiler waits (PAUSESTOP, still warm) before lighting
             return
         if to == 3 and self.cur.get("ign_start") is None:
+            if ev.get("at_start"):                   # lighting began while the monitor was off: no time to flame
+                self.cur["ign_unknown"] = True
             self.cur["ign_start"] = t
+            self.cur["ign_shift"] = self.cur.get("shift", 0.0)
             if self.cur.get("wait_from"):            # lighting really starts now: time to flame counts from here
                 self.cur["waited_s"] = round(t - self.cur["wait_from"])
                 self.cur["lux_base"] = t
@@ -1224,11 +1327,19 @@ class IgnitionLog:
 
     def on_row(self, row, hist=None):
         """While an attempt runs: fuel fed (auger-on time), fan rpm, first flame signal, peak flame."""
+        if self.counters and not self._replay:
+            self.counters.on_row(row)
         c = self.cur
         if not c or not row.get("epoch"):
             return
         t = row["epoch"]
-        dt = min(max(t - c["_last"], 0), 60)
+        step = 0.0
+        if not self._replay:                         # live: a clock step (time sync) is not burner time
+            if c.get("_off") is not None:
+                step = clock_step(c["_off"])
+                c["shift"] = c.get("shift", 0.0) + step
+            c["_off"] = clock_offset()
+        dt = min(max(t - c["_last"] - step, 0), 60)
         c["_last"] = t
         if row.get("auger_on"):
             c["auger_s"] += dt
@@ -1238,19 +1349,28 @@ class IgnitionLog:
         lux = _f(row.get("flame"))
         if lux is not None:
             if lux > 0 and c["first_lux_s"] is None and _int(row.get("state")) != 5:
-                c["first_lux_s"] = round(t - c.get("lux_base", c["start"]))
+                c["first_lux_s"] = round(self._span(c, t, "lux_base" if "lux_base" in c else "start"))
             if lux > FLAME_ON and c["flame_s"] is None and c.get("ign_start") is not None \
-                    and _int(row.get("state")) in (3, 4):
-                c["flame_s"] = max(0, round(t - c["ign_start"]))      # time to flame: lighting start -> flame > 17
+                    and not c.get("ign_unknown") and _int(row.get("state")) in (3, 4):
+                c["flame_s"] = max(0, round(self._span(c, t, "ign_start")))  # time to flame: lighting start -> flame > 17
             c["peak_lux"] = max(c["peak_lux"] or 0, lux)
+
+    @staticmethod
+    def _span(c, t, key):
+        """Seconds from c[key] to t, without a clock step (time sync) that came in between (c["shift"])."""
+        base = c.get("ign_shift", 0.0) if key in ("ign_start", "lux_base") else 0.0
+        return t - c[key] - (c.get("shift", 0.0) - base)
 
     def _finish(self, t, result, alarm=None):
         c, self.cur = self.cur, None
         rpm = c.get("rpm") or []
         waited = c.get("waited_s") or 0
+        if c.get("reopened") and not c.get("cfg"):  # carried on after a restart: the settings are read again by now
+            raw = ((getattr(self.mod, "latest_cfg", None) or {}).get("raw") or {})
+            c["cfg"] = {k: raw.get(k) for k in IGN_CFG if k in raw}
         rec = {"epoch": c["start"], "t": _iso(c["start"]), "result": result,
-               "minutes": round((t - c["start"] - waited) / 60, 2), "waited_min": round(waited / 60, 1),
-               "ignition_min": round((t - c["ign_start"]) / 60, 2) if c.get("ign_start") else 0.0,
+               "minutes": round((self._span(c, t, "start") - waited) / 60, 2), "waited_min": round(waited / 60, 1),
+               "ignition_min": round(self._span(c, t, "ign_start") / 60, 2) if c.get("ign_start") else 0.0,
                "relight": c["relight"], "boiler": c["boiler"], "flue": c["flue"], "off_h": c["off_h"],
                "batch": c["batch"], "cause": c.get("cause"), "cfg": c.get("cfg") or {},
                "auger_s": round(c.get("auger_s", 0)), "rpm_avg": round(statistics.mean(rpm)) if rpm else None,
@@ -1258,6 +1378,12 @@ class IgnitionLog:
                "first_lux_s": c.get("first_lux_s"), "flame_s": c.get("flame_s"), "peak_lux": c.get("peak_lux")}
         if alarm:
             rec["alarm"] = alarm
+        if c.get("reopened"):
+            rec["restart"] = True                    # the monitor restarted during this start (carried on, _reopen)
+        if c.get("ign_unknown"):
+            rec["ign_unknown"] = True                # lighting began while the monitor was off: flame_s not known
+        if c.get("shift"):
+            rec["clock_step_s"] = round(c["shift"])  # the Pi's clock was set during this start (taken off the times)
         if c.get("source"):                          # who / what started it (burner_ext.SOURCES)
             rec["source"] = c["source"]
             if c.get("after_alarm"):
@@ -1629,7 +1755,7 @@ def lux_samples_from_rows(rows):
     """The samples the live monitor would have taken from these saved rows (oldest first)."""
     out, win = [], collections.deque()
     prev, since, last = None, None, 0.0
-    for r in rows:
+    for r in forward_rows(rows):
         e, st = r.get("epoch"), _int(r.get("state"))
         if not e or st is None:
             continue
@@ -1845,7 +1971,8 @@ class FanMonitor:
 
 
 # ============================================================================ optimiser
-SUMMARY_VERSION = 6                # 6: "early" = the part of the day before 06:00 (the pellets and weather days)
+SUMMARY_VERSION = 7                # 6: "early" = the part of the day before 06:00 (the pellets and weather days)
+#                                    7: rows that go back in time are left out, not sorted in (forward_rows)
 ALARM_HINTS = {2: "thermo switch: check burner plug/cable and for burn-back",
                4: "ignition failed: check igniter, start fuel (TÆNDBRÆNDSEL) and the flame sensor",
                5: "fire rescue failed: check pellets (silo/bridging), auger and the flame sensor",
@@ -1863,6 +1990,76 @@ def row_fuel_kg(row, dt):
     return p / 100 * g / 1000 * dt / 3600 if p is not None and g else 0.0
 
 
+def _stream_rows(path):
+    """The rows of a .jsonl file one at a time (read_jsonl); no rows when the file is missing or cannot be read."""
+    try:
+        yield from read_jsonl(path)
+    except OSError:
+        return
+
+
+class CounterWatch:
+    """The boiler's own counters: starts (ignitions) and silo kg. The board keeps them in memory and after a power
+    loss it can restore an old snapshot: the starts counter goes DOWN and the silo kg jumps (seen: up by about
+    80 kg). Then the boiler's silo kg is not to be trusted until the owner sets the silo on the boiler again:
+    settings counters.silo_bad = {"at", "ign_from", "ign_to", "silo_from", "silo_to", "off"}, logged once, with one
+    warning for the page (EN + DA there). silo_trusted() (burner_common) takes the jump off for the silo-low alert
+    and Home Assistant. Setting the silo on the boiler (the kg changes by more than SET_KG between two rows of this
+    run) clears it; the saved kg is only used to see the counters go back (more than SET_KG can burn while the
+    monitor is down). Only reads; nothing is ever sent to the boiler."""
+
+    SET_KG = 5                      # a step this big in one reading is the owner setting the silo (burning is < 1 kg)
+
+    def __init__(self, settings, log, emit=None):
+        self.settings, self.log, self.emit = settings, log, emit
+        c = settings.get("counters") or {}
+        self.ign, self.silo = _int(c.get("ign")), _f(c.get("silo"))
+        self.live_silo = None           # the silo kg of the previous row of this run (not the saved one)
+
+    def _save(self, key, value):
+        try:
+            self.settings.set_internal("counters", key, value)
+        except Exception:
+            pass
+
+    def on_row(self, row):
+        ign, silo = _int(row.get("ignitions")), _f(row.get("silo_kg"))
+        now = row.get("epoch") or time.time()
+        bad = (self.settings.get("counters") or {}).get("silo_bad")
+        went_back = ign is not None and ign > 0 and self.ign is not None and ign < self.ign
+        if went_back:
+            off = silo - self.silo if silo is not None and self.silo is not None else None
+            info = {"at": round(now), "ign_from": self.ign, "ign_to": ign}
+            if silo is not None and self.silo is not None:
+                info.update(silo_from=self.silo, silo_to=silo, off=off)
+            if not bad:                              # once; a second power loss keeps the first jump's size
+                self._save("silo_bad", info)
+            elif off is not None and isinstance(bad.get("off"), (int, float)):
+                self._save("silo_bad", dict(bad, off=bad["off"] + off))
+            self.log(f"# boiler: its counters went back after a power loss (starts {self.ign} -> {ign}"
+                     + (f", silo {self.silo:.0f} -> {silo:.0f} kg" if off is not None else "")
+                     + "): the silo on the boiler should be set again")
+            if self.emit and not bad:
+                try:
+                    self.emit({"type": "warning", "source": "boiler", "kind": "counters_back", "epoch": now,
+                               "t": _iso(now), "p": {"from": self.ign, "to": ign},
+                               "text": "The boiler restarted and its counters went back. "
+                                       "Set the silo content on the boiler again."})
+                except Exception:
+                    pass
+        elif bad and silo is not None and self.live_silo is not None and abs(silo - self.live_silo) > self.SET_KG:
+            self._save("silo_bad", None)             # the owner set the silo on the boiler
+            self.log(f"# boiler: silo set again ({self.live_silo:.0f} -> {silo:.0f} kg); its silo kg is used again")
+        if silo is not None:
+            self.live_silo = silo
+        if ign is not None and ign > 0 and ign != self.ign:
+            self.ign = ign
+            self._save("ign", ign)
+        if silo is not None and silo != self.silo:
+            self.silo = silo
+            self._save("silo", silo)
+
+
 def silo_step(prev, row):
     """kg the boiler's silo counter went down between two rows (a rise = a refill, a big jump = a reset: 0)."""
     a, b = _f(prev.get("silo_kg")), _f(row.get("silo_kg"))
@@ -1878,8 +2075,10 @@ def correction_of(settings):
 
 
 def summarise_rows(rows):
-    """One day's history rows -> summary dict."""
-    rows = sorted((r for r in rows if r.get("epoch")), key=lambda r: r["epoch"])
+    """One day's history rows (in the order they were saved) -> summary dict. Not sorted by time: after a boot with
+    the Pi's clock behind, rows can go back in time a little; mixed in by time they would make false state changes.
+    A step back in time adds no time (dt 0)."""
+    rows = [r for r in rows if isinstance(r.get("epoch"), (int, float)) and r["epoch"]]
     # rescue_at: each fire rescue as [epoch, how it ended]: "ok" (burning again), "failed" (alarm), "stopped",
     # or None while the day ends in the rescue
     s = {"v": SUMMARY_VERSION, "state_s": {}, "starts": 0, "runs": [], "rescues": 0, "rescue_at": [], "alarms": {},
@@ -1896,7 +2095,7 @@ def summarise_rows(rows):
         st = _int(r.get("state"))
         if prev is not None:
             pst = _int(prev.get("state"))
-            dt = min(r["epoch"] - prev["epoch"], 60.0)
+            dt = max(0.0, min(r["epoch"] - prev["epoch"], 60.0))
             pre = prev["epoch"] < cut
             if pst is not None:
                 s["state_s"][str(pst)] = s["state_s"].get(str(pst), 0) + dt
@@ -2092,26 +2291,61 @@ class Optimiser:
         """Factor from the owner's counts (correction_of)."""
         return correction_of(self.settings)
 
-    def burned_since(self, at):
-        """Estimated kg of pellets burned since epoch `at` (silo counter where it moved, else power x fuel rate)."""
+    SUM_AFTER_DAYS = 2              # a finished day goes into the kept sum when it is this old (long before clean-up)
+    SUM_KEEP = 6                    # sums kept in settings (pellet stock, ash emptied, a few older ones)
+
+    def burned_since(self, at, today=None):
+        """Estimated kg of pellets burned since epoch `at` (silo counter where it moved, else power x fuel rate).
+        The day files are deleted after BURNER_KEEP_DAYS (30), so the finished days are added up as they get
+        SUM_AFTER_DAYS old and the sum is kept in settings (burn_sum): the stock does not rise when old files go.
+        An install without a kept sum starts one from the files still there (nothing to move)."""
         if not (self.store and self.store.dir) or not at:
             return 0.0
         day_at = datetime.date.fromtimestamp(at).isoformat()
-        burned = 0.0
-        for day, path in hist_files(self.store.dir):
-            if day < day_at:
-                continue
+        today = today or datetime.date.fromtimestamp(time.time())
+        roll_to = (today - datetime.timedelta(days=self.SUM_AFTER_DAYS - 1)).isoformat()   # days before it: kept sum
+        files = hist_files(self.store.dir)
+        if files:                                  # a clock far ahead for a moment must not skip real days later
+            roll_to = min(roll_to, files[-1][0])
+        key = f"{float(at):.3f}"
+        kept = ((self.settings.get("burn_sum") or {}).get(key) or {}) if self.settings else {}
+        to = kept.get("to") if isinstance(kept.get("to"), str) and kept["to"] > day_at else day_at
+        kept_kg = float(kept.get("kg") or 0.0) if to > day_at else 0.0
+        rolled, burned = 0.0, 0.0
+        for day, path in files:
+            if day < to:
+                continue                           # in the kept sum already
             if day == day_at:                      # only the part of that day after the amount was entered
                 try:
                     rows = [r for r in read_jsonl(path) if (r.get("epoch") or 0) >= at]
                 except OSError:
                     continue
-                burned += self._fuel(summarise_rows(rows))
+                kg = self._fuel(summarise_rows(rows))
             else:
                 s = self._day_summary(path, day)
-                if s:
-                    burned += self._fuel(s)
-        return burned
+                kg = self._fuel(s) if s else 0.0
+            if day < roll_to:
+                rolled += kg
+            else:
+                burned += kg
+        if roll_to > to:
+            self._keep_sum(key, roll_to, kept_kg + rolled)
+        return kept_kg + rolled + burned
+
+    def _keep_sum(self, key, to, kg):
+        sets = self.settings
+        if not hasattr(sets, "set_internal"):
+            return
+        try:
+            with sets.lock:
+                d = sets.data.setdefault("burn_sum", {})
+                d.pop(key, None)
+                d[key] = {"to": to, "kg": round(kg, 3)}
+                for k in list(d)[:-self.SUM_KEEP]:
+                    del d[k]
+                sets.save()
+        except Exception as e:
+            self.log(f"# pellets: could not keep the burned sum ({e!r})")
 
     def _stock_out(self, st, p, burned, raw, corr, recent):
         at = st["at"]
@@ -2899,12 +3133,11 @@ def weather_fit(summaries, wdays, corr=1.0, plan_since=0, cfg_rows=(), flat=None
     return out
 
 
-def parse_forecast(j, today=None):
-    """Open-Meteo's daily answer (daily.time in unixtime, daily.temperature_2m_mean) -> [[day, °C], ...] from today.
+def daily_means(j):
+    """Open-Meteo's daily answer (daily.time in unixtime, daily.temperature_2m_mean) -> [[day, °C], ...], all days.
     A daily unixtime is local midnight of the place, sent in UTC: the day is taken with the answer's
     utc_offset_seconds, so a Pi whose clock runs on UTC still names the days right."""
     d = (j or {}).get("daily") or {}
-    today = today or datetime.date.today().isoformat()
     try:
         off = int((j or {}).get("utc_offset_seconds") or 0)
     except (TypeError, ValueError):
@@ -2916,9 +3149,22 @@ def parse_forecast(j, today=None):
             c = float(c)
         except (TypeError, ValueError, OverflowError, OSError):
             continue
-        if day >= today and math.isfinite(c):
+        if math.isfinite(c):
             out.append([day, round(c, 1)])
-    return out[:16]
+    return out
+
+
+def parse_forecast(j, today=None):
+    """[[day, °C], ...] from today (up to 16 days) out of Open-Meteo's daily answer."""
+    today = today or datetime.date.today().isoformat()
+    return [x for x in daily_means(j) if x[0] >= today][:16]
+
+
+def past_days(j, today=None):
+    """{day: °C} for the days before today in Open-Meteo's daily answer (asked with past_days): fills the days
+    the Pi was offline, so "Pellets and the weather" also learns from them."""
+    today = today or datetime.date.today().isoformat()
+    return {d: c for d, c in daily_means(j) if d < today}
 
 
 def wx_forecast(wx, forecast, stock=None, now=None):
@@ -3311,12 +3557,16 @@ class WarmMode:
 
     def __init__(self, settings, tracker, mod, send, log, emit):
         self.settings, self.tracker, self.mod, self.send, self.log, self.emit = settings, tracker, mod, send, log, emit
+        self._born = time.time()       # rows saved before this are from before the (re)start
         self.low_since = None          # RUNNING at/below STOP AT since
         self.rest_since = None         # we stopped it at
         self.stopped_at = None         # last time the burner was seen stopping (any cause), for the keep min-off
         # period start already served; kept in settings, so a program restart inside the window never starts it again
         try:
-            self._done_window = (settings.get("warmstate") or {}).get("done_window")
+            ws = settings.get("warmstate") or {}
+            self._done_window = ws.get("done_window")
+            if ws.get("burn_stop"):                  # this burn's own stop limit, kept over a restart (_restore_rest)
+                self.burn_stop, self.burn_name, self.burn_at = ws["burn_stop"], ws.get("burn_name"), ws.get("burn_at")
         except Exception:
             self._done_window = None
         self.pending_key = None        # period start we are trying
@@ -3340,6 +3590,21 @@ class WarmMode:
         try:
             self.settings.set_internal("warmstate", "done_window", key)
             self.settings.set_internal("warmstate", "at", round(time.time()))
+        except Exception:
+            pass
+
+    def _set_burn(self, stop, name, now=None):
+        """The "stop at" power of the period that started this burn (None = the normal limit), kept in settings so
+        a restart of the program (a power cut) keeps it."""
+        stop = stop or None
+        name = name if stop else None
+        at = round(now or time.time()) if stop else None    # a new start with the same limit: the new time
+        if stop == self.burn_stop and name == self.burn_name and at == self.burn_at:
+            return
+        self.burn_stop, self.burn_name, self.burn_at = stop, name, at
+        try:
+            for k, v in (("burn_stop", stop), ("burn_name", name), ("burn_at", self.burn_at)):
+                self.settings.set_internal("warmstate", k, v)
         except Exception:
             pass
 
@@ -3392,6 +3657,7 @@ class WarmMode:
         return w
 
     ROOM_C = 18            # a stopped boiler cools towards about room temperature
+    BURN_GAP_S = 600       # monitor off longer than this: a kept "stop at" of a burn is dropped (another burn?)
 
     def cool_tau_h(self, w):
         """How fast this boiler cools when stopped (hours, Newton cooling), learned from its own nights; 4 h until then."""
@@ -3471,6 +3737,9 @@ class WarmMode:
     cool = None            # {"t","bc"} from when the burner stopped, to learn how fast the boiler cools
     burn_stop = None       # "stop at" power of the period that started this burn (None = the normal limit)
     burn_name = None
+    burn_at = None         # when that start was sent (the kept limit belongs to the burn after it)
+    _seen_ep = None        # the newest data time seen, and the monotonic time it was seen at (freshness)
+    _seen_mono = 0.0
 
     def period_soon(self, w, now=None):
         """Any period (keep warm, just start, warm by) that begins within KEEP_SOON_MIN minutes (or None).
@@ -3560,6 +3829,24 @@ class WarmMode:
                 last_stop = None
         if last_stop and time.time() - last_stop < 2 * 86400:
             self.rest_since = last_stop
+        # this burn's own stop limit (kept in settings): only while that burn goes on - not when it stopped since
+        bat = getattr(self, "burn_at", None)
+        if getattr(self, "burn_stop", None):
+            ended = not isinstance(bat, (int, float)) or time.time() - bat > 86400 or any(
+                e.get("type") == "transition" and (e.get("epoch") or 0) > bat
+                and (e.get("to") == 6 or (e.get("to") in (0, 1) and e.get("from") not in (0, 1, None))) for e in evs)
+            if not ended:
+                # the monitor was off more than 10 min: what burns now may be another burn (stopped and started
+                # again meanwhile), so the normal limit holds
+                try:
+                    born = getattr(self, "_born", time.time())
+                    last = max((r.get("epoch") or 0 for r in st._load("hist", 20000, days=2)
+                                if isinstance(r.get("epoch"), (int, float)) and r["epoch"] < born - 5), default=None)
+                except Exception:
+                    last = None
+                ended = last is not None and born - last > self.BURN_GAP_S
+            if ended:
+                self._set_burn(None, None)
         # the cooling measurement for the 'warm by' start also survives a restart: find when the burner last
         # stopped (any stop, web or boiler) with no start since, and the boiler temperature right then
         stop_t = None
@@ -3602,14 +3889,21 @@ class WarmMode:
             return self._set("not_armed", "remote start/stop not armed (--allow-remote-start)")
         lat = getattr(self.mod, "latest", None) or {}
         f = lat.get("fields") or {}
-        if now - (lat.get("epoch") or 0) > 60:
+        # fresh data: timed by the monotonic clock from when this data was first seen here, so a clock step (time
+        # sync after a boot without internet) does not look like lost contact
+        ep, mono = lat.get("epoch") or 0, clock_mono()
+        if ep != self._seen_ep:
+            self._seen_ep, self._seen_mono = ep, mono - max(0.0, now - ep)
+        if mono - self._seen_mono > 60:
             return self._set("no_link", "no fresh data from the boiler")
         st, al = f.get("state"), int(f.get("alarm") or 0)
         pw, bc = _f(f.get("power_pct")), _f(f.get("boiler_c"))
         if st in (0, 1) and self.prev_state not in (0, 1, None):
             self.stopped_at = now
             self.cool = {"t": now, "bc": bc} if bc is not None else None
-            self.burn_stop = self.burn_name = None            # the burn is over: its own stop limit too
+            self._set_burn(None, None)                         # the burn is over: its own stop limit too
+        elif st in (0, 1) and self.prev_state is None and self.burn_stop and now - (self.burn_at or 0) > 300:
+            self._set_burn(None, None)                         # found stopped after a restart: that burn is over
         if st not in (0, 1):
             self.cool = None
         elif self.cool and bc is not None and now - self.cool["t"] >= 3 * 3600 and self.cool["bc"] - bc >= 8 \
@@ -3664,9 +3958,11 @@ class WarmMode:
         if st == 4:
             self.attempts, self.last_attempt = 0, 0.0
             if key and since_min is not None and since_min < ((per or {}).get("window") or w["start_window_min"]):
-                if key != self.done_window and (per or {}).get("stop_pct") and not keep:
-                    self.burn_stop, self.burn_name = per["stop_pct"], name   # already burning: its limit applies now
-                self.done_window = key                # the period started while burning: nothing to do
+                # the period began while the burner was already burning: nothing to do. Its own "stop at" is NOT
+                # put on this burn: a period's limit holds only for the burn the period itself started. The burn
+                # keeps the limit it had (its own period's, else the normal one), so a period never stops a burn
+                # sooner than it would have stopped without the period.
+                self.done_window = key
             # when ANY period (keep warm, just start, warm by) begins within 30 min, the web does
             # not pause the burner - it carries on and the boiler's own control turns it down / stops it. A web
             # pause right before a period only means an extra lighting with a hot boiler minutes later.
@@ -3748,6 +4044,7 @@ class WarmMode:
             self.emit({"type": "warning", "source": "warm", "kind": "start_failed", "epoch": now, "t": _iso(now),
                        "p": {"n": self.attempts}, "text": f"heating plan: no start after {self.attempts} attempts"})
             self.attempts, self.last_attempt = 0, 0.0
+            self._set_burn(None, None)                # no burn came of it: its stop limit is not for a later burn
             return self._set("gave_up", "gave up starting; tries again later")
         self.attempts += 1
         self.last_attempt, self.attempt_state = now, st
@@ -3758,8 +4055,7 @@ class WarmMode:
             return self._set("pending", "ending the boiler's pause, start follows")
         self.pending_key = wkey
         # a Just start / Warm by period with its own "stop at" power: that limit holds for the burn it starts
-        self.burn_stop = (per or {}).get("stop_pct") if wkey else None
-        self.burn_name = name if self.burn_stop else None
+        self._set_burn((per or {}).get("stop_pct") if wkey else None, name, now)
         self.send("start", "warm mode")
         self._did("start", why)
         self._set("pending", f"start sent ({why})", n=self.attempts, max=w["max_attempts"])
@@ -3845,6 +4141,9 @@ class MinModeWatch:
         return self.detect(list(self.tracker.transitions), mm.get("last"), mm.get("off_at"), now)
 
 
+WX_PAST_DAYS = 92                       # Open-Meteo gives up to 92 days back
+
+
 class Weather:
     """Outside temperature (optional) from Open-Meteo - free, no key, no account. Runs only when the owner turns it
     on and picks a place; only that place's rounded coordinates are sent. Without internet nothing else is
@@ -3908,6 +4207,8 @@ class Weather:
                                  "hourly": "temperature_2m", "past_hours": 336, "forecast_hours": 48,
                                  # the daily mean for "Pellets and the weather" (the same one request, same place)
                                  "daily": "temperature_2m_mean", "forecast_days": 8,
+                                 # and the days before, so days the Pi was offline are filled in when it is back
+                                 "past_days": WX_PAST_DAYS,
                                  "timeformat": "unixtime", "timezone": "auto"})
         cur = j.get("current") or {}
         h = j.get("hourly") or {}
@@ -3924,10 +4225,13 @@ class Weather:
             if d_ < today:
                 per.setdefault(d_, []).append(c_)
         days = self.days()
-        for d_, v in per.items():
+        for d_, c_ in past_days(j, today).items():        # offline days: the service's own daily mean
+            if d_ not in days:
+                days[d_] = c_
+        for d_, v in per.items():                          # days with the hours: the mean of the hours (as before)
             if len(v) >= 20:
                 days[d_] = round(sum(v) / len(v), 1)
-        if self.dir and per:
+        if self.dir and days:
             try:
                 with open(os.path.join(self.dir, "weather_days.json"), "w", encoding="utf-8") as fh:
                     json.dump(dict(sorted(days.items())[-800:]), fh)

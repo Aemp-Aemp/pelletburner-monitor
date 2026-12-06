@@ -4,6 +4,41 @@ What changed in each version of the pellet burner monitor. The newest version is
 The version is shown at the bottom of both pages, in Settings → About this monitor and in `/status.json` (`"version"`).
 A release is a git tag like `v1.0.0`; the Pi's auto-update only installs release tags.
 
+## 1.0.13
+
+### New
+- "Pellets and the weather" also learns from days the Pi was offline: when it is back online it fetches the outside temperature of the days it missed (up to 3 months back).
+
+### Fixed
+- Phone alerts work again after the Pi was offline at start: the Wi-Fi watchdog gives the monitor the Pi's current DNS servers (no restart).
+- "Internet was down" is kept until it can be sent, says how long in minutes, hours or days, and only the newest daily summary waits in the queue (also when 1.0.12 kept several).
+- No false "no contact with the boiler" when the Pi's clock is set after a start without internet.
+- The page says so when the Pi has internet but the monitor cannot reach the alert server.
+- The setup hotspot no longer keeps the Pi off a known Wi-Fi: it joins a known Wi-Fi in range, and opens only every 30-60 min after 2 unused rounds. A Wi-Fi that never worked (a typo in Imager) does not count: the hotspot still comes after 3 min. When a known Wi-Fi will not take its password (new router password), the hotspot comes back about every 15 min.
+- The watchdog waits for the Wi-Fi to be ready and scans before it joins.
+- Less log and journal noise: one "failed" line per outage, and the clock check no longer runs `timedatectl` every minute.
+- A power cut or restart during a start no longer loses that start: it is recorded once, with the right time to flame. A start that began while the monitor was off gets no record with a too short time to flame.
+- /classic: a state change found at a restart says "found at restart", not "already in alarm when the program started".
+- After a restart the log shows the state the boiler is in now (for example IGNITION → RUNNING), so the times in each state stay right.
+- A burn started by a plan period keeps that period's "stop at" after a restart.
+- A plan period no longer stops a burn that was already running when the period began. Its own "stop at" only holds for the burn it starts.
+- When the Pi's clock is set (time sync after a boot without internet), start times and "no fresh data" are no longer thrown off.
+- Rows saved just after a power cut can be older than the rows before it. Summaries, start records, the flame sensor and the graphs no longer get confused by them.
+- After a power loss the boiler can put its counters back to old values. The monitor notes it once, asks you (EN + DA) to set the silo content on the boiler again, and the silo-low alert and Home Assistant leave out the jump until you do.
+- Pellets at home no longer start to rise after 30 days, when old history files are deleted. Existing installs carry on by themselves.
+- No internet for days: the line on the Now page said "for 162 min". It now says since when ("since 29 Nov 14:16"). /classic shows the line too.
+- Settings → Outside temperature: an old reading no longer says "now"; it shows how old it is.
+- "Pellets and the weather" says when no outside temperature has come for a day, and "Pellets per day" notes days without one.
+- Phone alerts: shows how many messages wait and when the last one got out (with a monitor that sends it).
+- Pellets: "≈ N days" now reads "to empty" (the buy date keeps the reserve); the daily use and the plan's daily total say how many days they use.
+- "I cleaned the burner": "Burner pot and ash" in English, and no button name that only /classic has.
+- "Did the change help?" says it compares at most the 20 starts nearest the change on each side.
+- Now chart: plan names no longer sit on the boiler line, and "now" moved to the time axis. Map: town names no longer cover the chosen place.
+- The footer shows the version that runs, and its "No internet" line says it is about the update check.
+- Discoveries are built in their own low-priority process from at most 31 days (1-s rows for the last 3 days, 10-s history before), so they need about 100 MB instead of several GB and never hold up the boiler link. After a power cut they skip rows whose time went back, instead of mixing them in.
+- "Pellets per period": a start from the phone, web page, Home Assistant or boiler panel counts as "Started by hand", not "Boiler on its own".
+- A clock jump (time set after boot) no longer makes the monitor think the board went silent and reopen the port.
+
 ## 1.0.12
 
 ### New

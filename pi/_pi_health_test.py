@@ -35,5 +35,16 @@ check("on the home Wi-Fi: 'connected'", r.get("wlan0") == "connected")
 check("the home Wi-Fi's name is never in the record", "MyHome" not in json.dumps(r))
 DEV["out"] = "wlan0:wifi:disconnected:"
 check("not connected stays as it is", H.links().get("wlan0") == "disconnected")
+import tempfile
+calls = []
+H.run = lambda *cmd, timeout=5: (calls.append(cmd), "")[1]
+fd, flag = tempfile.mkstemp()
+os.close(fd)
+check("clock synced: timesyncd's flag file", H.clock_synced(flag) is True)
+os.remove(flag)
+check("no flag: a yes/no answer all the same (kernel, or False off Linux)", H.clock_synced(flag) in (True, False))
+check("timedatectl is not run (it fills the journal)", not any("timedatectl" in c for c in calls))
+src = open(os.path.join(HERE, "pi_health.py"), encoding="utf-8").read()
+check("pi_health.py does not call timedatectl", '"timedatectl"' not in src)
 print("ALL OK" if not fails else f"{fails} FAILED")
 sys.exit(1 if fails else 0)

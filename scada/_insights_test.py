@@ -124,6 +124,63 @@ tot = [round(sum(s["data"][i] for s in c["chart"]["series"]), 2) for i in range(
 check(f"hours per day: duplicates/overlaps counted once, split at midnight, gap left out ({tot})",
       c["chart"]["labels"] == ["01/01", "02/01"] and abs(tot[0] - 24) < 0.01 and abs(tot[1] - 22) < 0.02)
 
+
+# "Pellets per period": a start from the phone is "Started by hand", not the boiler's own or the period's; a start
+# the events say came from the plan still goes to its period by the time of day (also the rule for old data)
+d = _synth.make_data(os.path.join(TMP, "hand"), days=3)
+G.DATA = d
+day2 = _synth.DAY0 + datetime.timedelta(days=1)
+ev = [{"type": "transition", "epoch": (day2 + datetime.timedelta(seconds=b[0])).timestamp() + 0.2, "from": 1, "to": 2,
+       "cause": c, "source": src} for b, c, src in zip(_synth.BURNS, ("phone", "warm mode"), ("phone", "plan"))]
+with open(os.path.join(d, "events-" + day2.strftime("%Y-%m-%d") + ".jsonl"), "a", encoding="utf-8") as fh:
+    fh.write("".join(json.dumps(e) + "\n" for e in ev))
+pp = G.idea_pellets_per_period(G.rows_best())
+per = {("hand" if p.get("hand") else p["name"]): p["kg"] for p in pp["data"]["periods"]}
+check(f"pellets per period: the phone start is 'Started by hand' ({per})",
+      set(per) == {"Morning", "Evening", "hand"} and per["hand"] > 0
+      and [s["name"]["en"] for s in pp["chart"]["series"]] == ["Morning", "Evening", "Started by hand"]
+      and "Started by hand" in pp["text"]["en"] and "Startet manuelt" in pp["text"]["da"])
+ev[0]["source"] = None
+ev[0]["cause"] = None                      # old data: no source -> the time of day decides (Morning)
+with open(os.path.join(d, "events-" + day2.strftime("%Y-%m-%d") + ".jsonl"), "w", encoding="utf-8") as fh:
+    fh.write("".join(json.dumps(e) + "\n" for e in ev))
+pp = G.idea_pellets_per_period(G.rows_best())
+check("pellets per period: a start without a source goes by the time of day",
+      not any(p.get("hand") for p in pp["data"]["periods"]))
+
+# memory: rows keep only the fields the cards use, and at most MAX_DAYS days are read
+d = os.path.join(TMP, "d3")
+G.DATA = d
+r = G.rows_best()[0]
+check("rows read like dicts", r["epoch"] > 0 and r.get("state") is not None and r.get("analog3") is None
+      and r.get("nope", 7) == 7)
+G.MAX_DAYS = 2
+check("at most MAX_DAYS days of rows", len(G.rows_best()) == 2 * 8640)
+G.MAX_DAYS = 31
+d = _synth.make_data(os.path.join(TMP, "raw"), days=3, raw=(2, 5, 10))
+G.DATA = d
+rows = G.rows_best()
+t_raw = (_synth.DAY0 + datetime.timedelta(days=2, hours=5)).timestamp()
+check("full-rate rows from the first raw row on, the 10-s history before",
+      len(rows) == 2 * 8640 + 5 * 360 + 5 * 3600 and all(a["epoch"] < b["epoch"] for a, b in zip(rows, rows[1:]))
+      and rows[2 * 8640 + 5 * 360]["epoch"] == t_raw + 0.2)
+
+
+# a power cut: the clock (no battery) starts 5 min behind the last saved row. Rows stay in file order and the rows
+# that go back in time are skipped, instead of being sorted in among the rows from before the cut.
+d = os.path.join(TMP, "cut")
+os.makedirs(d)
+G.DATA = d
+t = (_synth.DAY0 + datetime.timedelta(hours=12)).timestamp()
+cut = [{"epoch": t + s, "state": 4} for s in range(0, 600, 10)]                   # until t + 590
+cut += [{"epoch": t + 290 + s, "state": 0} for s in range(0, 900, 10)]            # after the cut: from t + 290
+with open(os.path.join(d, "hist-2000-01-01.jsonl"), "w", encoding="utf-8") as fh:
+    fh.write("".join(json.dumps(r) + "\n" for r in cut))
+rows = G.rows_best()
+check("power cut: rows going back in time are skipped, file order kept",
+      [r["epoch"] - t for r in rows] == list(range(0, 600, 10)) + list(range(590, 1190, 10))
+      and rows[59]["state"] == 4 and rows[60]["state"] == 0)
+
 shutil.rmtree(TMP, ignore_errors=True)
 print("FAILED:", FAILED)
 sys.exit(1 if FAILED else 0)

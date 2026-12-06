@@ -155,7 +155,7 @@ rounds_at = []
 orig_round = w.setup_round
 
 
-def fake_round(dev, error="", idle_max=None):
+def fake_round(dev, error="", idle_max=None, known=None):
     rounds_at.append((clock[0], idle_max))
     clock[0] += idle_max
     return "idle"
@@ -186,6 +186,100 @@ check(w.LOST_FOR <= rounds_at[0][0] - lost_at <= w.LOST_FOR + 30 and rounds_at[0
       f"main: lost network -> hotspot after 10 min, 5 min rounds {rounds_at}")
 gap = rounds_at[1][0] - rounds_at[0][0] - w.LOST_IDLE
 check(w.LOST_RETRY <= gap <= w.LOST_RETRY + 30, f"main: 5 min off between rounds after a loss ({gap})")
+
+# ---------------------------------------------------------------- a known Wi-Fi (1.0.13)
+# made-up connections; the names never reach a log
+KU, KAP, KSET = "aaaa-1", "bbbb-2", "cccc-3"
+CONS = f"{KU}:802-11-wireless:1700000500\n{KAP}:802-11-wireless:1700000900\n{KSET}:802-11-wireless:0\n" \
+       "dddd-4:802-3-ethernet:1700000000\n"
+PROPS = {KU: "802-11-wireless.ssid:Home\\:Net\n802-11-wireless.mode:infrastructure\n",
+         KAP: "802-11-wireless.ssid:Some AP\n802-11-wireless.mode:ap\n",
+         KSET: f"802-11-wireless.ssid:{w.HOTSPOT}\n802-11-wireless.mode:ap\n"}
+kst = {"devs": "wlan0:wifi:disconnected:--\n", "list": "", "up_ok": False, "cons": CONS}
+
+
+def known_run(args, timeout=90):
+    calls.append(args)
+    a = " ".join(args)
+    if "device status" in a:
+        return 0, kst["devs"]
+    if a.startswith("nmcli -t -f UUID,TYPE,TIMESTAMP connection show"):
+        return 0, kst["cons"]
+    if a.startswith("nmcli -t -f 802-11-wireless.ssid"):
+        return 0, PROPS.get(args[-1], "")
+    if "wifi list" in a:
+        return 0, kst["list"]
+    if "connection up uuid" in a:
+        if kst["up_ok"]:
+            kst["devs"] = "wlan0:wifi:connected:home\n"
+        return (0 if kst["up_ok"] else 4), ""
+    return 0, ""
+
+
+w.run = known_run
+check(w.known_wifi() == [(KU, "Home:Net")],
+      f"known_wifi: client connections only, no AP, not our hotspot: {w.known_wifi()}")
+kst.update(list="Home\\:Net:30:WPA2\nOther:70:WPA2\n", up_ok=True)
+calls.clear()
+known = w.known_wifi()
+res = orig_round("wlan0", "", 60, known=known)
+check(res == "known" and not [c for c in calls if "add" in c and w.HOTSPOT in c],
+      f"round: known Wi-Fi in the scan -> joined, no hotspot ({res})")
+ups = [c for c in calls if "up" in c and "uuid" in c]
+check(ups and ups[0][ups[0].index("uuid") + 1] == KU, f"round: joined by UUID {ups}")
+kst.update(devs="wlan0:wifi:disconnected:--\n", up_ok=False)
+check(orig_round("wlan0", "", 60, known=known) == "known_failed", "round: known Wi-Fi would not join")
+kst.update(list="Other:70:WPA2\n")
+
+# main: a saved Wi-Fi counts as "was online" after a restart; after 2 idle rounds only every 30 / 60 min
+w.setup_round = fake_round
+rounds_at.clear()
+clock[0] = 1000.0
+w.main(rounds=6)
+check(w.LOST_FOR <= rounds_at[0][0] - 1000 <= w.LOST_FOR + 30 and rounds_at[0][1] == w.LOST_IDLE,
+      f"main: known Wi-Fi saved -> treated as lost network after a restart {rounds_at}")
+gaps = [b[0] - a[0] - a[1] for a, b in zip(rounds_at, rounds_at[1:])]
+check(w.LOST_RETRY <= gaps[0] <= w.LOST_RETRY + 30 and all(w.LATE_RETRY <= g <= w.LATE_RETRY + 30 for g in gaps[1:3])
+      and all(w.LATE_RETRY_LONG <= g <= w.LATE_RETRY_LONG + 30 for g in gaps[3:]),
+      f"main: 5 min, then 30 min, then 60 min between idle rounds {gaps}")
+
+# main: a known Wi-Fi in range that will not join: 3 rounds without hotspot, then the hotspot anyway
+seen_known = []
+
+
+def fail_round(dev, error="", idle_max=None, known=None):
+    seen_known.append(bool(known))
+    rounds_at.append((clock[0], idle_max))
+    clock[0] += 5
+    return "known_failed" if known else "idle"
+
+
+w.setup_round = fail_round
+rounds_at.clear()
+clock[0] = 1000.0
+w.main(rounds=8)
+check(seen_known == [True, True, True, False, True, False, True, False],
+      f"main: hotspot after 3 failed known joins, then every other round {seen_known}")
+gaps = [b[0] - a[0] - 5 for a, b in zip(rounds_at, rounds_at[1:])]
+check(all(w.LOST_RETRY <= g <= w.LOST_RETRY + 30 for g in gaps),
+      f"main: new router password -> the hotspot keeps coming back, 5 min apart, never 30 / 60 min {gaps}")
+
+# main: a fresh card whose Wi-Fi (from Imager) never connected (wrong password): hotspot after 3 min, no join tries
+kst["cons"] = f"{KU}:802-11-wireless:0\n"
+kst["list"] = "Home\\:Net:30:WPA2\n"
+check(w.known_wifi() == [(KU, "Home:Net")] and w.known_wifi(used_only=True) == [],
+      "known_wifi: used_only skips a connection that never connected")
+w.setup_round = fake_round
+rounds_at.clear()
+clock[0] = 1000.0
+w.main(rounds=1)
+check(180 <= rounds_at[0][0] - 1000 <= 210 and rounds_at[0][1] == w.IDLE_MAX,
+      f"main: fresh card, wrong Wi-Fi password -> hotspot after 3 min {rounds_at}")
+seen_known.clear()
+w.setup_round = fail_round
+w.main(rounds=1)
+check(seen_known == [False], f"main: a never-connected Wi-Fi in range does not hold the hotspot back {seen_known}")
+kst["cons"] = CONS
 w.setup_round, w.run = orig_round, fake_run
 
 if FAILS:

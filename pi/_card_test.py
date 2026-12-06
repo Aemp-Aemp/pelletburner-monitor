@@ -92,8 +92,11 @@ check("step wifiwd" in fb and "install-wifi-watchdog.sh" in fb, "firstboot.sh: W
 check("install-wifi-watchdog.sh" in rd("pi/install-auto-update.sh").decode(),
       "install-auto-update.sh: an updated Pi must get the Wi-Fi watchdog")
 wd = rd("pi/pelletpi_wifi_watchdog.py").decode()
-check("tty" not in wd and "serial" not in wd.lower() and "docker" not in wd,
-      "pelletpi_wifi_watchdog.py: must not touch the boiler's USB link or the monitor's container")
+# docker only to find the container's DNS file (updated in place, 1.0.13); never restart / stop / exec it
+check("tty" not in wd and "serial" not in wd.lower()
+      and re.findall(r'\["docker", "(\w+)"', wd) == ["inspect"]
+      and not re.search(r"docker[\"', ]+(restart|stop|start|kill|exec|rm|compose)\b", wd),
+      "pelletpi_wifi_watchdog.py: must not touch the boiler's USB link, nor restart or stop the monitor's container")
 check("WIFI_WATCHDOG" in wd and "wifi.powersave = 2" in rd("pi/install-wifi-setup.sh").decode(),
       "Wi-Fi watchdog off switch or power save drop-in missing")
 for doc in ("README.md", "docs/guide.html", "pi/README.md"):

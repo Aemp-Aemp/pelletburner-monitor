@@ -52,11 +52,17 @@
 "since":null,
 "why":""
 },
+"burn_sum":{},
 "controller_info":{
 "asked":false,
 "fan100_rpm":null,
 "min_pct":null,
 "sw":""
+},
+"counters":{
+"ign":1004,
+"silo":226.0,
+"silo_bad":null
 },
 "fan":{
 "reset_epoch":0
@@ -193,6 +199,9 @@
 },
 "warmstate":{
 "at":null,
+"burn_at":null,
+"burn_name":null,
+"burn_stop":null,
 "done_window":null
 },
 "weather":{

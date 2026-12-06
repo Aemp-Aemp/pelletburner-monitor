@@ -29,6 +29,19 @@ def read(path):
         return ""
 
 
+def clock_synced(flag="/run/systemd/timesync/synchronized"):
+    """Is the clock synced? Read quietly: timedatectl every minute starts systemd-timedated each time and fills the
+    journal. systemd-timesyncd makes `flag` when it has synced; else ask the kernel (adjtimex: 5 = not synced)."""
+    if os.path.exists(flag):
+        return True
+    try:
+        import ctypes
+        buf = ctypes.create_string_buffer(512)        # struct timex, modes = 0: only read
+        return ctypes.CDLL(None, use_errno=True).adjtimex(buf) not in (-1, 5)
+    except Exception:
+        return False
+
+
 def throttled():
     # bit 0 under-voltage now, 1 freq capped, 2 throttled, 3 soft temp limit; bits 16-19 = has happened since boot
     v = run("vcgencmd", "get_throttled").partition("=")[2]
@@ -92,7 +105,7 @@ def main():
         "t": datetime.datetime.fromtimestamp(now).isoformat(timespec="seconds"),
         "boot_id": read("/proc/sys/kernel/random/boot_id")[:8],
         "uptime_s": int(float(read("/proc/uptime").split()[0] or 0)),
-        "clock_synced": run("timedatectl", "show", "-p", "NTPSynchronized", "--value") == "yes",
+        "clock_synced": clock_synced(),
         "cpu_c": cpu_c,
         "power": throttled(),
         "load1": float(read("/proc/loadavg").split()[0] or 0),

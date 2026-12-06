@@ -26,7 +26,7 @@ def check(name, cond, why=None):
     FAILED += 0 if cond else 1
 
 
-WANT = {"en": ("What did you clean?", ["Burner, herd and ash", "Fan and chamber", "Flame sensor glass"], "Cancel"),
+WANT = {"en": ("What did you clean?", ["Burner pot and ash", "Fan and chamber", "Flame sensor glass"], "Cancel"),
         "da": ("Hvad har du renset?", ["Brænder, herd og aske", "Røgsuger og brændkammer", "Flammefølerens glas"],
                "Annuller")}
 LOOK = ("()=>{ const s=document.querySelector('.scrim .sheet'), r=s.getBoundingClientRect();"

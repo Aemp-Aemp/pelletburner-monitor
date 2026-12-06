@@ -147,17 +147,35 @@ try:
     now = time.time()
     m.row(4, epoch=now - 100); n.check(now); pump(n)
     check("short gap: nothing", not be.sent)
-    m.row(4, epoch=now - 400); n.check(now); n.check(now + 10); pump(n)
+    n.check(now + 150); pump(n)
+    check("no new row for 250 s: nothing", not be.sent)
+    n.check(now + 250); n.check(now + 260); pump(n)
     check("no data > 5 min: 'no contact' once", [x["title"] for x in be.sent] == ["No contact with the boiler"])
-    m.row(4, epoch=now + 20); n.check(now + 20); pump(n)
+    m.row(4, epoch=now + 270); n.check(now + 270); pump(n)
     check("contact back", be.sent[-1]["title"] == "Contact with the boiler is back")
 
     # ---------------------------------------------------------------- rate limit
-    m.row(4, epoch=now + 30)
-    m.latest["epoch"] = now - 1000; n.check(now + 40); pump(n)
-    check("contact lost again within 30 min: not sent", len(be.sent) == 2)
-    m.row(4, epoch=now + 50); n.check(now + 50); pump(n)
-    check("... and no 'back' without a 'lost'", len(be.sent) == 2)
+    n.check(now + 600); pump(n)
+    check("contact lost again within 30 min: not sent", len(be.sent) == 2 and n.state.get("link_lost"))
+    m.row(4, epoch=now + 610); n.check(now + 610); pump(n)
+    check("... and no 'back' without a 'lost'", len(be.sent) == 2 and not n.state.get("link_lost"))
+
+    # ---------------------------------------------------------------- clock step (time sync after boot)
+    shutil.rmtree(d); os.makedirs(d)
+    be = FakeBackend()
+    st, m, n = make(d, backend=be)
+    mono = 1000.0
+    w0 = time.time()
+    m.row(4, epoch=w0); n.check(w0, mono); pump(n)
+    for i in range(1, 11):                           # a new row every 5 s; the wall clock jumps 313 s ahead at i = 5
+        mono += 5
+        step = 313 if i >= 5 else 0
+        m.row(4, epoch=w0 + i * 5 + (step if i != 5 else 0))   # the row made just before the step, seen just after
+        n.check(w0 + i * 5 + step, mono); pump(n)
+    check("clock step: no false 'no contact' / 'back'", not be.sent and not n.state.get("link_lost"))
+    mono += 301; n.check(w0 + 50 + 313 + 301, mono); pump(n)
+    check("clock step: a real silence is still found (monotonic)",
+          [x["title"] for x in be.sent] == ["No contact with the boiler"])
     st.update({"ntfy": {"events": {"burner_start": True}}})
     for i in range(3):
         n.on_event({"type": "transition", "from": 0, "to": 2, "cause": "boiler", "source": "panel"})

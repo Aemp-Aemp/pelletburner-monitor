@@ -310,7 +310,7 @@ def _day_rows(store_dir, t0, now):
     while d <= datetime.date.fromtimestamp(now):
         rows += [r for r in C.rows_of(os.path.join(store_dir, f"hist-{d.isoformat()}.jsonl")) if isinstance(r, dict)]
         d += datetime.timedelta(days=1)
-    return rows
+    return list(C.forward_rows(rows))              # none that go back in time (a boot with the clock behind)
 
 
 def head_for(mod, lang, now):

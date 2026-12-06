@@ -614,6 +614,10 @@ def main(argv=None):
     sys.path.insert(0, ROOT)
     import burner_responder as R
     import burner_features as F
+    import burner_common as C
+    # clock steps (burner_common.clock_offset) follow the replay time: a replay at speed is no clock change
+    mono0 = _real_mono() - clock.now()
+    C.MONO = lambda: clock.now() + mono0
     install_weather(F, a.data)
     feeder = Feeder(a.data, work, t_from, t_to, clock, {v: k for k, v in R.STATUS_NAMES.items()})
     rp = Replay(a, clock, feeder, work, t_from, t_to)

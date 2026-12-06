@@ -629,6 +629,18 @@ const api=(path,body)=>fetch(path, body===undefined?{cache:"no-cache"}:
 // a day and month, "28 Nov" / "28. nov" (Danish without the month's own full stop, so a sentence that ends with a
 // date gets one full stop); "—" when there is none
 const dmon=ep=>ep?new Date(ep*1000).toLocaleDateString(LOC(),{day:"numeric",month:"short"}).replace(/\.$/,""):"—";
+// weak Wi-Fi / no internet for 15+ min (/status.json "net", sent only then): one line for both pages, "" when fine.
+// A long spell (3 h or more) says since when, so a week-long outage does not read as minutes. now = the server's time
+const NET_TXT={en:{down:"The monitor has had no internet for {n} min. Phone alerts and the weather can’t get out.",
+  down_since:"The monitor has had no internet since {d}. Phone alerts and the weather can’t get out.",
+  weak:"The monitor’s Wi-Fi signal has been weak for {n} min.", weak_since:"The monitor’s Wi-Fi signal has been weak since {d}."},
+ da:{down:"Monitoren har ikke haft internet i {n} min. Beskeder til telefonen og vejret kommer ikke ud.",
+  down_since:"Monitoren har ikke haft internet siden {d}. Beskeder til telefonen og vejret kommer ikke ud.",
+  weak:"Monitorens Wi-Fi-signal har været svagt i {n} min.", weak_since:"Monitorens Wi-Fi-signal har været svagt siden {d}."}};
+function netText(n,now){
+  const k=n?(n.down_min>=15?"down":n.weak_min>=15?"weak":""):""; if(!k) return "";
+  const m=n[k+"_min"], at=(now||Date.now()/1000)-m*60, T=NET_TXT[LANG]||NET_TXT.en;
+  return (m>=180?T[k+"_since"].replace("{d}",dmon(at)+" "+clock(at)):T[k].replace("{n}",m)); }
 // a chart's width: the element's own, at least 260 px (def = before it is laid out)
 const grW=(el,def)=>Math.max(260,Math.round((el&&el.clientWidth)||def||600));
 // a typed number: plain digits with one . or , only (not "0x10", "1e3", "+5"); anything else -> NaN
@@ -942,7 +954,7 @@ const UPD_TXT={
   ph_install:"Installing {to} and testing it with your boiler (up to 7 minutes). The page may be away for a moment.",
   ph_back:"Going back to {to}…",
   uptodate:"You have the newest version.",
-  offline:"No internet. Share internet from your phone (hotspot) and try again.",
+  offline:"Could not check for updates: no internet. Share internet from your phone (hotspot) and try again.",
   no_release:"There is no release to install yet.",
   no_repo:"This Pi has no update address, so it cannot update. See “Updating” in the guide.",
   updated:"Now on {current}.",
@@ -978,7 +990,7 @@ const UPD_TXT={
   ph_install:"Installerer {to} og afprøver den med din kedel (op til 7 minutter). Siden kan være væk et øjeblik.",
   ph_back:"Går tilbage til {to}…",
   uptodate:"Du har den nyeste version.",
-  offline:"Intet internet. Del internet fra din telefon (hotspot), og prøv igen.",
+  offline:"Kunne ikke søge efter opdateringer: intet internet. Del internet fra din telefon (hotspot), og prøv igen.",
   no_release:"Der er endnu ingen udgave at installere.",
   no_repo:"Denne Pi har ingen opdateringsadresse og kan derfor ikke opdatere. Se “Opdatering” i guiden.",
   updated:"Nu på {current}.",
@@ -1048,7 +1060,7 @@ const GR_TXT={
   ch_same:"No clear change in time to flame", ch_few:"Too few starts since the change to say ({n} of {need})",
   ch_mixed:"Mixed: the flame comes {d} min sooner, but {a} of {na} starts did not light", ch_failed:"Worse: {a} of {na} starts did not light",
   ch_few_before:"Too few starts before the change to compare", ch_batch:"The pellet batch changed too, so it cannot say",
-  ch_what:"Changed {d}: {p}.", ch_n:"{b} starts before, {a} after.", ch_many:"Several things changed at once: the graph cannot tell which one did it.",
+  ch_what:"Changed {d}: {p}.", ch_n:"{b} starts before, {a} after (at most the 20 nearest the change on each side).", ch_many:"Several things changed at once: the graph cannot tell which one did it.",
   ch_batch_note:"A new pellet batch lights differently, so a settings change cannot be judged across it.",
   ch_p_batch:"new pellet batch “{n}”", ch_p_clean:"burner cleaned", ch_p_cleaned:"Cleaned: {w}", cl_burner:"burner", cl_fan:"fan", cl_sensor:"flame sensor", ch_pick:"Change",
   ch_band:"Only lightings with the boiler at {a}–{b} °C at start are compared ({n} others left out). Relights and starts that went on burning are never counted.",
@@ -1068,13 +1080,14 @@ const GR_TXT={
   wx_at0:"At {t} °C about {a} kg a day", wx_yday:"yesterday", wx_young:"Still a young line: the buy-by date uses the plain average until {n} days are learned.",
   wx_ax_x:"outside, average of the day", wx_ax_y:"kg a day", wx_week:"The coming week",
   wx_week_note:"kg a day from the weather forecast · ±{a} kg over the week", wx_nofc:"No weather forecast yet.",
+  wx_stale:"No outside temperature since {d} (no internet?), so it cannot learn now.",
   wx_foot:"Learned from {n} days. Most days are within ±{b} kg of the line. Sun, wind and hot water use move single days."},
  da:{ch_h:"Hjalp ændringen?", ch_sub:"Hver prik er én optænding · samme kedel, før og efter",
   ch_better:"Ja: flammen kommer nu {d} min hurtigere", ch_worse:"Nej: flammen kommer nu {d} min senere",
   ch_same:"Ingen klar forskel i tid til flamme", ch_few:"For få starter siden ændringen til at sige noget ({n} af {need})",
   ch_mixed:"Blandet: flammen kommer {d} min hurtigere, men {a} af {na} starter tændte ikke", ch_failed:"Værre: {a} af {na} starter tændte ikke",
   ch_few_before:"For få starter før ændringen til at sammenligne", ch_batch:"Pillepartiet skiftede også, så det kan ikke siges",
-  ch_what:"Ændret {d}: {p}.", ch_n:"{b} starter før, {a} efter.", ch_many:"Flere ting blev ændret på én gang: grafen kan ikke sige, hvilken der gjorde det.",
+  ch_what:"Ændret {d}: {p}.", ch_n:"{b} starter før, {a} efter (højst de 20 nærmest ændringen på hver side).", ch_many:"Flere ting blev ændret på én gang: grafen kan ikke sige, hvilken der gjorde det.",
   ch_batch_note:"Et nyt pilleparti tænder anderledes, så en ændret indstilling kan ikke bedømmes hen over det.",
   ch_p_batch:"nyt pilleparti “{n}”", ch_p_clean:"brænder renset", ch_p_cleaned:"Renset: {w}", cl_burner:"brænder", cl_fan:"røgsuger", cl_sensor:"flammeføler", ch_pick:"Ændring",
   ch_band:"Kun optændinger med kedlen på {a}–{b} °C ved start sammenlignes ({n} andre udeladt). Genoptændinger og starter, der brændte videre, tælles aldrig med.",
@@ -1094,6 +1107,7 @@ const GR_TXT={
   wx_at0:"Ved {t} °C ca. {a} kg om dagen", wx_yday:"i går", wx_young:"Linjen er stadig ung: købsdatoen bruger det almindelige gennemsnit, til {n} dage er lært.",
   wx_ax_x:"ude, døgnets gennemsnit", wx_ax_y:"kg om dagen", wx_week:"Den kommende uge",
   wx_week_note:"kg om dagen ud fra vejrudsigten · ±{a} kg over ugen", wx_nofc:"Ingen vejrudsigt endnu.",
+  wx_stale:"Ingen udetemperatur siden {d} (intet internet?), så den kan ikke lære lige nu.",
   wx_foot:"Lært af {n} dage. De fleste dage ligger inden for ±{b} kg af linjen. Sol, vind og varmt vand flytter enkelte dage."}};
 const grT=(k,p)=>{ let s=(GR_TXT[LANG]||GR_TXT.en)[k]; if(s==null) s=k; for(const x in (p||{})) s=s.split("{"+x+"}").join(p[x]); return s; };
 // a change's parts in words: "Start fuel 60 → 40 s, new pellet batch “B”", "Cleaned: burner, fan"
@@ -1155,15 +1169,17 @@ document.addEventListener("change",e=>{
   CH_PICK=+e.target.value; chDraw(document.getElementById(CH_ARGS[0]),CH_ARGS[1],CH_ARGS[2],CH_ARGS[3]);
 });
 // graph 2: learning, or the scatter with the line and the coming week. stock = api/optimiser "stock" (or null),
-// on = the outside temperature is turned on
-function pwDraw(el,wx,stock,c,on){
+// on = the outside temperature is turned on, w = /status.json "weather" (optional: its age says when none came for a day)
+function pwDraw(el,wx,stock,c,on,w){
   if(!el) return;
   if(!wx){ el.innerHTML=""; return; }
   const head=c.head(grT("wx_h"),grT("wx_sub"));
+  const old=w&&w.enabled&&w.age_min!=null&&w.age_min>1440?(w.at||(Date.now()/1000-w.age_min*60)):0;
+  const stale=old?`<p id="wxStale" style="margin:8px 0 0;font-weight:600">${esc(grT("wx_stale",{d:dmon(old)}))}</p>`:"";
   if(!wx.learned){
     const why=wx.why==="spread"?grT("wx_spread",{s:fmt(wx.spread,1),need:fmt(wx.need_spread,0)}):wx.why==="fit"?grT("wx_fit"):"";
     el.innerHTML=`${head}<div id="wxLearn" style="margin-top:10px;font-size:17px;font-weight:650;color:${c.dim}">${esc(grT("wx_learn",{n:wx.n,need:wx.need}))}</div>
-      ${why?`<p style="margin:6px 0 0">${esc(why)}</p>`:""}${wx.flat!=null?`<p style="margin:6px 0 0">${esc(grT("wx_flat",{a:fmt(wx.flat,1)}))}</p>`:""}
+      ${stale}${why?`<p style="margin:6px 0 0">${esc(why)}</p>`:""}${wx.flat!=null?`<p style="margin:6px 0 0">${esc(grT("wx_flat",{a:fmt(wx.flat,1)}))}</p>`:""}
       <p style="margin:6px 0 0;color:${c.dim};font-size:13px">${esc(on===false&&!wx.n?grT("wx_off"):grT("wx_learn_how"))}</p>`;
     return; }
   // one buy-by date: the weather's dates only when the pellet card uses them too (stock.buy_by_src, the server decides)
@@ -1172,7 +1188,7 @@ function pwDraw(el,wx,stock,c,on){
   const young=stock&&stock.buy_by&&!useWx&&wx.n<21?grT("wx_young",{n:21}):"";
   const big=fc.length?grT(wx.early?"wx_next_r":"wx_next",{a:fmt(wx.fc_kg,0),n:wx.fc_n||fc.length}):grT("wx_at0",{a:fmt(wx.at0,1),t:wx.ref_c||0});
   el.innerHTML=`${head}<div id="wxTop" style="margin-top:12px;padding:12px 14px;border-radius:14px;background:${c.accBg}"><div style="font-size:17px;font-weight:650;color:${c.acc}">${esc(big)}</div>${last||buy||young?`<div style="margin-top:4px;font-size:14px">${esc((last+" "+buy+" "+young).trim())}</div>`:""}</div>
-    <div style="display:flex;flex-wrap:wrap;gap:20px;margin-top:12px"><div id="wxSc" style="flex:1 1 300px;min-width:0"></div><div id="wxFc" style="flex:1 1 240px;min-width:0"></div></div>
+    ${stale}<div style="display:flex;flex-wrap:wrap;gap:20px;margin-top:12px"><div id="wxSc" style="flex:1 1 300px;min-width:0"></div><div id="wxFc" style="flex:1 1 240px;min-width:0"></div></div>
     <p style="margin:8px 0 0;color:${c.dim};font-size:13px">${esc(grT("wx_foot",{n:wx.n,b:fmt(wx.band,1)}))}</p>`;
   pwScatter(el.querySelector("#wxSc"),wx,c); pwWeek(el.querySelector("#wxFc"),wx,c);
 }
@@ -1243,7 +1259,7 @@ const I18N={
   nodata_net:"This device has no network (Wi-Fi or mobile data off?).", nodata_noreply:"No answer: this device may be off the home network, or the monitor is off or asleep.",
   nodata_board:"Last data from the boiler {x} ago — check the boiler's power and the cable.",
   nodata_never:"No data from the boiler yet — check the boiler's power and the cable.",
-  pel_home:"Pellets at home", pel_link:"Pellets →", days_n:"≈ {n} days", buy_before:"Buy before ~{d}", buy_by:"Buy by {d}", buy_now:"Buy pellets now",
+  pel_home:"Pellets at home", pel_link:"Pellets →", days_n:"≈ {n} days to empty", buy_before:"Buy before ~{d}", buy_by:"Buy by {d}", buy_now:"Buy pellets now",
   setup:"Set up", not_setup:"Not set up yet", setup_hint:"Count once to start.",
   today_h:"Today", today_tmw_h:"Today and tomorrow morning", tomorrow:"tomorrow", today_night_h:"Last evening and today", today_lc:"today", lg_power:"Power %", min_c_x:"never colder than {c}°", today_next:"Next start {t}", today_next_tmw:"Next start tomorrow {t}", lg_keep:"Keep warm", lg_startp:"Start", plan_edit:"Change the plan →",
   p_def_morning:"Morning warm-up", p_def_evening:"Showers & dinner", pl_title:"Heating plan", mm_text:"The boiler's own minimum mode seems to be on (it burned out by itself {at}). It can work against your heating plan: the boiler may stop and wait for hours. Turn it off on the boiler: MENU → MINIMUMDRIFT → AKTIV → NEJ.", mm_at:"at {h}", mm_at_day:"on {d} at {h}", mm_off:"I turned it off", mm_off_q:"Have you turned off minimum mode on the boiler (MINIMUMDRIFT → AKTIV → NEJ)? If the boiler burns out by itself again, this warning comes back.",pl_st_on:"On", pl_st_off:"Off: the boiler uses its own minimum mode", pl_st_keep:"On · keeping warm now ({n})", pl_st_next:"On · next start {t}",
@@ -1259,7 +1275,7 @@ const I18N={
   ev_saved:"Saved by auto reset", ev_ar_try:"Auto reset tried", ev_ar_gave:"Auto reset gave up", ev_warn:"Warning", ev_dropped:"Command not sent", ev_web_reset:"Alarm reset from the web page",
   conf_alarm:"The boiler is in alarm ({n}). Start/Stop will RESET the alarm. Only do this if you have checked the boiler and found the cause. Reset the alarm and {c}?",
   c_start:"start", c_stop:"stop", btn_reset_start:"Reset and start", btn_reset_stop:"Reset and stop",
-  src_schedule:"schedule", src_lux:"flame sensor", src_fan:"fan", src_auto_reset:"auto reset", src_vvb:"hot-water sensor", src_ash_plate:"ash plate", w_short_run:"Short burn: {m} min (under {l} min)", w_warm_fail:"Heating plan: the boiler did not start after {n} tries",
+  src_schedule:"schedule", src_lux:"flame sensor", src_fan:"fan", src_auto_reset:"auto reset", src_vvb:"hot-water sensor", src_ash_plate:"ash plate", w_short_run:"Short burn: {m} min (under {l} min)", w_warm_fail:"Heating plan: the boiler did not start after {n} tries", w_boiler_counters_back:"The boiler lost power and its counters went back. Set the silo content on the boiler again.",
   w_schedule_start_failed:"Auto-start: the boiler did not react after {n} tries", w_schedule_gave_up:"Auto-start gave up after {n} tries",
   w_auto_reset_gave_up:"Auto reset: {n} tries used in 24 h, alarm {a} stays", w_vvb_stale:"No reading from the hot-water sensor for {min} min. The boiler is told {safe} °C until it is back.",
   w_lux_drop:"Flame {lux} is {pct} % below the usual {base} ({band} power)", w_lux_low:"Flame {lux} is close to the fire-rescue limit",
@@ -1290,16 +1306,17 @@ const I18N={
   before_h:"{m} minutes before the alarm", flame_from:"flame from 17", flame_out:"flame out", no_pre:"No record from before the alarm.",
   no_flame:"no flame reading",
   path_h:"How it got there", came_from:"Came from {x} after {d}.",
-  at_start:"already in alarm when the program started", path_at_start:"It was already in alarm when the program started, so what came before is not known.",
+  at_start:"already in alarm when the program started", found_restart:"found at restart", path_at_start:"It was already in alarm when the program started, so what came before is not known.",
   last30:"This alarm, last 30 days", today:"today", first30:"First time in 30 days.", times30:"{n}× in 30 days",
-  add:"+ Add delivery", counted:"I counted", using:"Using {p} kg a day.", using_wx:"Buy-by date from the weather forecast and your house's line (see below).", using_wait:"The daily use shows after the first full day of burning.", using_early:"About {p} kg a day so far ({n} days, more accurate after 5).", using_early1:"About {p} kg a day so far (1 day, more accurate after 5).", pel_est:"estimate", pel_est_home:"estimate · bags, store and the boiler's silo", pel_est_why:"An estimate from how long and how hard the burner ran. Press “I counted” now and then: each count makes the estimate more accurate.", pel_corr:"Estimate corrected by your counts ({n}): the burner uses about {f} % of the calculated amount.",
-  ab_title:"Ash bin", batch_new:"New batch", batch_new_q:"Name of the pellets you use from now on (e.g. the brand on the bag). Without a delivery.", ab_fill_q:"How full was the bin?", ab_f_full:"Full", ab_f_forgot:"Forgot last time", ab_learned:"Ash share {p} %, learned from {n} emptyings.", ab_learned1:"Ash share {p} %, learned from 1 emptying.", pl_stopat:"Stop at power", pl_stopat_ph:"normal {p}", u_h:"h", ev_wait_warm:"Waiting: boiler still warm", ab_ch_bar:"Ash made per day (g)", ab_ch_line:"In the bin since emptied (kg)", ab_ch_full:"Bin full", ab_ch_note:"From the pellets burned × {p} % ash. An estimate: there is no ash sensor.", ab_full_at:"Full around {d}", ab_need_size:"Set the bin size under Settings → Advanced to see when it is full.", ab_wait:"A date shows after a day of burning.", hl_sub:"Compared with this burner’s own normal since it was cleaned {d}.", hl_cleaned:"I cleaned the burner", hl_cleaned_q:"What did you clean?", cl_burner:"Burner, herd and ash", cl_burner_s:"Time to flame and failed starts learn again", cl_fan:"Fan and chamber", cl_fan_s:"The fan’s normal speed is learned again", cl_sensor:"Flame sensor glass", cl_sensor_s:"The flame sensor learns again (same as “Sensor cleaned”)", cl_none:"Tick at least one.", hl_why:"No fixed numbers: each check compares the latest starts or days with the first ones after the last cleaning. Works without internet.", ab_none_short:"Press “Just emptied” on the Pellets & ash tab after emptying it.", ab_since_short:"Emptied {d} ({n})", ab_est:"estimate", ab_none:"Press “Just emptied” the next time you empty the ash bin. From then on the page estimates how full it is.", ab_since:"Emptied {d} ({n}) · about {kg} kg pellets burned since · ≈ {ash} ash", ab_emptied:"Just emptied", ab_q:"Mark the ash bin as emptied now?", led_set:"{d} · counted / delivered", burned_since:"Burned since", at_home_now:"At home now",
+  add:"+ Add delivery", counted:"I counted", using:"Using {p} kg a day (last {n} days).", using_wx:"Buy-by date from the weather forecast and your house's line (see below).", using_wait:"The daily use shows after the first full day of burning.", using_early:"About {p} kg a day so far ({n} days, more accurate after 5).", using_early1:"About {p} kg a day so far (1 day, more accurate after 5).", pel_est:"estimate", pel_est_home:"estimate · bags, store and the boiler's silo", pel_est_why:"An estimate from how long and how hard the burner ran. Press “I counted” now and then: each count makes the estimate more accurate.", pel_corr:"Estimate corrected by your counts ({n}): the burner uses about {f} % of the calculated amount.",
+  ab_title:"Ash bin", batch_new:"New batch", batch_new_q:"Name of the pellets you use from now on (e.g. the brand on the bag). Without a delivery.", ab_fill_q:"How full was the bin?", ab_f_full:"Full", ab_f_forgot:"Forgot last time", ab_learned:"Ash share {p} %, learned from {n} emptyings.", ab_learned1:"Ash share {p} %, learned from 1 emptying.", pl_stopat:"Stop at power", pl_stopat_ph:"normal {p}", u_h:"h", ev_wait_warm:"Waiting: boiler still warm", ab_ch_bar:"Ash made per day (g)", ab_ch_line:"In the bin since emptied (kg)", ab_ch_full:"Bin full", ab_ch_note:"From the pellets burned × {p} % ash. An estimate: there is no ash sensor.", ab_full_at:"Full around {d}", ab_need_size:"Set the bin size under Settings → Advanced to see when it is full.", ab_wait:"A date shows after a day of burning.", hl_sub:"Compared with this burner’s own normal since it was cleaned {d}.", hl_cleaned:"I cleaned the burner", hl_cleaned_q:"What did you clean?", cl_burner:"Burner pot and ash", cl_burner_s:"Time to flame and failed starts learn again", cl_fan:"Fan and chamber", cl_fan_s:"The fan’s normal speed is learned again", cl_sensor:"Flame sensor glass", cl_sensor_s:"The flame sensor learns again", cl_none:"Tick at least one.", hl_why:"No fixed numbers: each check compares the latest starts or days with the first ones after the last cleaning. Works without internet.", ab_none_short:"Press “Just emptied” on the Pellets & ash tab after emptying it.", ab_since_short:"Emptied {d} ({n})", ab_est:"estimate", ab_none:"Press “Just emptied” the next time you empty the ash bin. From then on the page estimates how full it is.", ab_since:"Emptied {d} ({n}) · about {kg} kg pellets burned since · ≈ {ash} ash", ab_emptied:"Just emptied", ab_q:"Mark the ash bin as emptied now?", led_set:"{d} · counted / delivered", burned_since:"Burned since", at_home_now:"At home now",
   pallet:"Pallet", bag:"Bag", other:"Other", u_pallet:"pallet", u_pallets:"pallets", u_bag:"bag", u_bags:"bags",
   new_total:"New total", save:"Save", close:"Close", batch_name:"Pellet name (optional)", batch_note:"A name starts a new batch colour.",
   count_h:"I counted", bags15:"Bags × 15", kg_in:"kg", kg_ph:"kg", saved:"Saved.", save_fail:"Not saved.", bad_kg:"Enter a weight in kg.",
   ign_slower:"The new pellets light slower.", ign_faster:"The new pellets light faster.", ign_same:"The new pellets light as before.",
   bh_h:"Burner health", bh_sub:"Compared with this burner's own normal", bh_ok:"All good", bh_one:"1 thing to look at", bh_n:"{n} things to look at", bh_learn:"Still learning. Nothing is wrong.",
-  net_down:"The monitor has had no internet for {n} min. Phone alerts and the weather can’t get out.", net_weak:"The monitor’s Wi-Fi signal has been weak for {n} min.",
+  wx_then:"{c} °C in {n} · last reading {a} (no internet?)", wx_ago_h:"{h} h ago", ppd_nowx:"No outside temperature for {n} of these days (no internet?).",
+  nt_wait:"{n} messages waiting", nt_wait1:"1 message waiting", nt_sent_at:"last sent {t}",
   disk_fail:"The monitor cannot save data (is the SD card full?). New history and settings are lost until it can.",
   bh_now:"Burner health: {x}", bh_light:"Time to flame", bh_flame:"Flame sensor", bh_fan:"Fan", bh_ash:"Ash plate", bh_short:"Short burns",
   bh_learning:"Still learning what is normal.", bh_usual:"usual {b}",
@@ -1327,8 +1344,8 @@ const I18N={
   wi_min:"{m} min", wi_lg_ok:"warm before the time", wi_lg_late:"late or not warm",
   wi_t_early:"{d}: warm {m} min before {t}", wi_t_late:"{d}: {m} min late for {t}", wi_t_never:"{d}: did not get warm for {t}",
   wi_note:"Warm = the boiler at {c} °C. The start time is learned from how fast your boiler cools and warms, so it gets better with time.",
-  pp_h:"Pellets per period", pp_total:"With this plan, about a day", pp_sub:"kg a day · {n} full days", pp_sub1:"kg · the one full day so far", pp_own:"Boiler on its own",
-  pp_note:"Each burn counts for the period that started it.", pp_note_own:"“Boiler on its own” = it relit by itself to keep its water warm.",
+  pp_h:"Pellets per period", pp_total:"With this plan, about a day", pp_sub:"kg a day · last {n} full days", pp_sub1:"kg · the one full day so far", pp_own:"Boiler on its own", pp_hand:"Started by hand",
+  pp_note:"Each burn counts for the period that started it.", pp_note_own:"“Boiler on its own” = it relit by itself to keep its water warm.", pp_note_hand:"“Started by hand” = a start from the phone, the web page, Home Assistant or the boiler panel.",
   ev_h:"Recent events", min:"min",
   sh_btn:"Share my burner", sh_title:"My pellet burner", sh_sub:"{d} · {n} days of data", sh_sub1:"{d} · 1 day of data", sh_light:"Lighting time", sh_light_s:"minutes to flame, typical",
   sh_burns:"Burns per day", sh_pel:"Pellets per day", sh_alarms:"Alarms", sh_alarms_s:"last 30 days", sh_ver:"Controller version",
@@ -1394,7 +1411,7 @@ const I18N={
   nodata_net:"Denne enhed har intet netværk (Wi-Fi eller mobildata slået fra?).", nodata_noreply:"Intet svar: denne enhed er måske ikke på hjemmenetværket, eller monitoren er slukket eller sover.",
   nodata_board:"Seneste data fra kedlen for {x} siden — tjek kedlens strøm og kablet.",
   nodata_never:"Ingen data fra kedlen endnu — tjek kedlens strøm og kablet.",
-  pel_home:"Piller derhjemme", pel_link:"Piller →", days_n:"≈ {n} dage", buy_before:"Køb før ~{d}", buy_by:"Køb før {d}", buy_now:"Køb piller nu",
+  pel_home:"Piller derhjemme", pel_link:"Piller →", days_n:"≈ {n} dage til tom", buy_before:"Køb før ~{d}", buy_by:"Køb før {d}", buy_now:"Køb piller nu",
   setup:"Opsæt", not_setup:"Ikke sat op endnu", setup_hint:"Tæl én gang for at starte.",
   today_h:"I dag", today_tmw_h:"I dag og i morgen tidlig", tomorrow:"i morgen", today_night_h:"I aftes og i dag", today_lc:"i dag", lg_power:"Effekt %", min_c_x:"aldrig koldere end {c}°", today_next:"Næste start {t}", today_next_tmw:"Næste start i morgen {t}", lg_keep:"Hold varm", lg_startp:"Start", plan_edit:"Ret planen →",
   p_def_morning:"Morgenvarme", p_def_evening:"Bad & aftensmad", pl_title:"Varmeplan", mm_text:"Kedlens egen minimumdrift ser ud til at være slået til (den brændte ud af sig selv {at}). Den kan modarbejde din varmeplan: kedlen kan stoppe og vente i flere timer. Slå den fra på kedlen: MENU → MINIMUMDRIFT → AKTIV → NEJ.", mm_at:"kl. {h}", mm_at_day:"{d} kl. {h}", mm_off:"Jeg har slået den fra", mm_off_q:"Har du slået minimumdrift fra på kedlen (MINIMUMDRIFT → AKTIV → NEJ)? Hvis kedlen igen brænder ud af sig selv, kommer advarslen tilbage.",pl_st_on:"Til", pl_st_off:"Fra: kedlen bruger sin egen minimumdrift", pl_st_keep:"Til · holder varmen nu ({n})", pl_st_next:"Til · næste start {t}",
@@ -1410,7 +1427,7 @@ const I18N={
   ev_saved:"Reddet af auto-nulstilling", ev_ar_try:"Auto-nulstilling prøvede", ev_ar_gave:"Auto-nulstilling opgav", ev_warn:"Advarsel", ev_dropped:"Kommando ikke sendt", ev_web_reset:"Alarm nulstillet fra websiden",
   conf_alarm:"Kedlen er i alarm ({n}). Start/Stop NULSTILLER alarmen. Gør det kun, hvis du har set til kedlen og fundet årsagen. Nulstil alarmen og {c}?",
   c_start:"start", c_stop:"stop", btn_reset_start:"Nulstil og start", btn_reset_stop:"Nulstil og stop",
-  src_schedule:"tidsplan", src_lux:"flammeføler", src_fan:"røgsuger", src_auto_reset:"auto-nulstilling", src_vvb:"VVB-føler", src_ash_plate:"askeplade", w_short_run:"Kort fyring: {m} min (under {l} min)", w_warm_fail:"Varmeplan: kedlen startede ikke efter {n} forsøg",
+  src_schedule:"tidsplan", src_lux:"flammeføler", src_fan:"røgsuger", src_auto_reset:"auto-nulstilling", src_vvb:"VVB-føler", src_ash_plate:"askeplade", w_short_run:"Kort fyring: {m} min (under {l} min)", w_warm_fail:"Varmeplan: kedlen startede ikke efter {n} forsøg", w_boiler_counters_back:"Kedlen mistede strøm, og dens tællere gik tilbage. Indstil siloens indhold på kedlen igen.",
   w_schedule_start_failed:"Auto-start: kedlen reagerede ikke efter {n} forsøg", w_schedule_gave_up:"Auto-start opgav efter {n} forsøg",
   w_auto_reset_gave_up:"Auto-nulstilling: {n} forsøg brugt på et døgn, alarm {a} bliver stående", w_vvb_stale:"Ingen måling fra VVB-føleren i {min} min. Kedlen får {safe} °C indtil den er tilbage.",
   w_lux_drop:"Flammen {lux} er {pct} % under det normale {base} ({band} effekt)", w_lux_low:"Flammen {lux} er tæt på grænsen, hvor kedlen må redde bålet",
@@ -1441,16 +1458,17 @@ const I18N={
   before_h:"{m} minutter før alarmen", flame_from:"flamme fra 17", flame_out:"flamme ude", no_pre:"Ingen data fra før alarmen.",
   no_flame:"ingen flammemåling",
   path_h:"Sådan kom den dertil", came_from:"Kom fra {x} efter {d}.",
-  at_start:"var allerede i alarm, da programmet startede", path_at_start:"Den var allerede i alarm, da programmet startede, så hvad der skete før, vides ikke.",
+  at_start:"var allerede i alarm, da programmet startede", found_restart:"fundet ved genstart", path_at_start:"Den var allerede i alarm, da programmet startede, så hvad der skete før, vides ikke.",
   last30:"Denne alarm, sidste 30 dage", today:"i dag", first30:"Første gang i 30 dage.", times30:"{n}× på 30 dage",
-  add:"+ Ny levering", counted:"Jeg har talt", using:"Bruger {p} kg om dagen.", using_wx:"Købsdatoen er ud fra vejrudsigten og dit hus' linje (se nedenfor).", using_wait:"Forbruget pr. dag vises efter den første hele dag med fyring.", using_early:"Ca. {p} kg om dagen indtil nu ({n} dage, mere præcist efter 5).", using_early1:"Ca. {p} kg om dagen indtil nu (1 dag, mere præcist efter 5).", pel_est:"skøn", pel_est_home:"skøn · sække, lager og kedlens silo", pel_est_why:"Et skøn ud fra hvor længe og hvor hårdt brænderen har kørt. Tryk “Jeg har talt” en gang imellem: hver optælling gør skønnet mere præcist.", pel_corr:"Skønnet er rettet efter jeres optællinger ({n}): brænderen bruger ca. {f} % af den beregnede mængde.",
-  ab_title:"Askeskuffe", batch_new:"Nyt parti", batch_new_q:"Navn på de piller du bruger fra nu (f.eks. mærket på sækken). Uden en levering.", ab_fill_q:"Hvor fuld var skuffen?", ab_f_full:"Fuld", ab_f_forgot:"Glemte sidst", ab_learned:"Askeandel {p} %, lært af {n} tømninger.", ab_learned1:"Askeandel {p} %, lært af 1 tømning.", pl_stopat:"Stop ved effekt", pl_stopat_ph:"normal {p}", u_h:"t", ev_wait_warm:"Venter: kedlen er stadig varm", ab_ch_bar:"Aske pr. dag (g)", ab_ch_line:"I skuffen siden tømning (kg)", ab_ch_full:"Skuffen fuld", ab_ch_note:"Ud fra brændte piller × {p} % aske. Et skøn: der er ingen askeføler.", ab_full_at:"Fuld omkring {d}", ab_need_size:"Sæt skuffens størrelse under Indstillinger → Avanceret for at se hvornår den er fuld.", ab_wait:"En dato vises efter en dags fyring.", hl_sub:"Sammenlignet med brænderens egen normal siden rensningen {d}.", hl_cleaned:"Jeg har renset brænderen", hl_cleaned_q:"Hvad har du renset?", cl_burner:"Brænder, herd og aske", cl_burner_s:"Tid til flamme og starter der ikke tændte læres forfra", cl_fan:"Røgsuger og brændkammer", cl_fan_s:"Røgsugerens normale omdrejninger læres forfra", cl_sensor:"Flammefølerens glas", cl_sensor_s:"Flammeføleren lærer forfra (som “Føler renset”)", cl_none:"Sæt mindst ét flueben.", hl_why:"Ingen faste tal: hvert tjek sammenligner de seneste starter eller dage med de første efter sidste rensning. Virker uden internet.", ab_none_short:"Tryk “Lige tømt” under Piller & aske når I har tømt den.", ab_since_short:"Tømt {d} ({n})", ab_est:"skøn", ab_none:"Tryk “Lige tømt” næste gang I tømmer askeskuffen. Derefter skønner siden hvor fuld den er.", ab_since:"Tømt {d} ({n}) · ca. {kg} kg piller brændt siden · ≈ {ash} aske", ab_emptied:"Lige tømt", ab_q:"Markér askeskuffen som tømt nu?", led_set:"{d} · talt / leveret", burned_since:"Brændt siden", at_home_now:"Hjemme nu",
+  add:"+ Ny levering", counted:"Jeg har talt", using:"Bruger {p} kg om dagen (seneste {n} dage).", using_wx:"Købsdatoen er ud fra vejrudsigten og dit hus' linje (se nedenfor).", using_wait:"Forbruget pr. dag vises efter den første hele dag med fyring.", using_early:"Ca. {p} kg om dagen indtil nu ({n} dage, mere præcist efter 5).", using_early1:"Ca. {p} kg om dagen indtil nu (1 dag, mere præcist efter 5).", pel_est:"skøn", pel_est_home:"skøn · sække, lager og kedlens silo", pel_est_why:"Et skøn ud fra hvor længe og hvor hårdt brænderen har kørt. Tryk “Jeg har talt” en gang imellem: hver optælling gør skønnet mere præcist.", pel_corr:"Skønnet er rettet efter jeres optællinger ({n}): brænderen bruger ca. {f} % af den beregnede mængde.",
+  ab_title:"Askeskuffe", batch_new:"Nyt parti", batch_new_q:"Navn på de piller du bruger fra nu (f.eks. mærket på sækken). Uden en levering.", ab_fill_q:"Hvor fuld var skuffen?", ab_f_full:"Fuld", ab_f_forgot:"Glemte sidst", ab_learned:"Askeandel {p} %, lært af {n} tømninger.", ab_learned1:"Askeandel {p} %, lært af 1 tømning.", pl_stopat:"Stop ved effekt", pl_stopat_ph:"normal {p}", u_h:"t", ev_wait_warm:"Venter: kedlen er stadig varm", ab_ch_bar:"Aske pr. dag (g)", ab_ch_line:"I skuffen siden tømning (kg)", ab_ch_full:"Skuffen fuld", ab_ch_note:"Ud fra brændte piller × {p} % aske. Et skøn: der er ingen askeføler.", ab_full_at:"Fuld omkring {d}", ab_need_size:"Sæt skuffens størrelse under Indstillinger → Avanceret for at se hvornår den er fuld.", ab_wait:"En dato vises efter en dags fyring.", hl_sub:"Sammenlignet med brænderens egen normal siden rensningen {d}.", hl_cleaned:"Jeg har renset brænderen", hl_cleaned_q:"Hvad har du renset?", cl_burner:"Brænder, herd og aske", cl_burner_s:"Tid til flamme og starter der ikke tændte læres forfra", cl_fan:"Røgsuger og brændkammer", cl_fan_s:"Røgsugerens normale omdrejninger læres forfra", cl_sensor:"Flammefølerens glas", cl_sensor_s:"Flammeføleren lærer forfra", cl_none:"Sæt mindst ét flueben.", hl_why:"Ingen faste tal: hvert tjek sammenligner de seneste starter eller dage med de første efter sidste rensning. Virker uden internet.", ab_none_short:"Tryk “Lige tømt” under Piller & aske når I har tømt den.", ab_since_short:"Tømt {d} ({n})", ab_est:"skøn", ab_none:"Tryk “Lige tømt” næste gang I tømmer askeskuffen. Derefter skønner siden hvor fuld den er.", ab_since:"Tømt {d} ({n}) · ca. {kg} kg piller brændt siden · ≈ {ash} aske", ab_emptied:"Lige tømt", ab_q:"Markér askeskuffen som tømt nu?", led_set:"{d} · talt / leveret", burned_since:"Brændt siden", at_home_now:"Hjemme nu",
   pallet:"Palle", bag:"Sæk", other:"Andet", u_pallet:"palle", u_pallets:"paller", u_bag:"sæk", u_bags:"sække",
   new_total:"Ny total", save:"Gem", close:"Luk", batch_name:"Pillenavn (valgfrit)", batch_note:"Et navn starter en ny partifarve.",
   count_h:"Jeg har talt", bags15:"Sække × 15", kg_in:"kg", kg_ph:"kg", saved:"Gemt.", save_fail:"Ikke gemt.", bad_kg:"Skriv en vægt i kg.",
   ign_slower:"De nye piller tænder langsommere.", ign_faster:"De nye piller tænder hurtigere.", ign_same:"De nye piller tænder som før.",
   bh_h:"Brænderens tilstand", bh_sub:"Sammenlignet med brænderens egen normal", bh_ok:"Alt ser fint ud", bh_one:"1 ting at se på", bh_n:"{n} ting at se på", bh_learn:"Lærer stadig. Intet er galt.",
-  net_down:"Monitoren har ikke haft internet i {n} min. Beskeder til telefonen og vejret kommer ikke ud.", net_weak:"Monitorens Wi-Fi-signal har været svagt i {n} min.",
+  wx_then:"{c} °C i {n} · seneste måling {a} (intet internet?)", wx_ago_h:"for {h} timer siden", ppd_nowx:"Ingen udetemperatur for {n} af disse dage (intet internet?).",
+  nt_wait:"{n} beskeder venter", nt_wait1:"1 besked venter", nt_sent_at:"sidst sendt {t}",
   disk_fail:"Monitoren kan ikke gemme data (er SD-kortet fuldt?). Ny historik og nye indstillinger går tabt, indtil den kan igen.",
   bh_now:"Brænderens tilstand: {x}", bh_light:"Tid til flamme", bh_flame:"Flammeføler", bh_fan:"Røgsuger", bh_ash:"Askeplade", bh_short:"Korte fyringer",
   bh_learning:"Lærer stadig, hvad der er normalt.", bh_usual:"normalt {b}",
@@ -1478,8 +1496,8 @@ const I18N={
   wi_min:"{m} min", wi_lg_ok:"varm før tid", wi_lg_late:"for sent eller ikke varm",
   wi_t_early:"{d}: varm {m} min før kl. {t}", wi_t_late:"{d}: {m} min for sent til kl. {t}", wi_t_never:"{d}: blev ikke varm til kl. {t}",
   wi_note:"Varm = kedlen på {c} °C. Starttiden læres ud fra, hvor hurtigt din kedel køler og varmer, så den bliver bedre med tiden.",
-  pp_h:"Piller pr. periode", pp_total:"Med denne plan, ca. om dagen", pp_sub:"kg om dagen · {n} hele dage", pp_sub1:"kg · den ene hele dag indtil nu", pp_own:"Kedlen selv",
-  pp_note:"Hver fyring tæller for den periode, der startede den.", pp_note_own:"“Kedlen selv” = den tændte selv for at holde vandet varmt.",
+  pp_h:"Piller pr. periode", pp_total:"Med denne plan, ca. om dagen", pp_sub:"kg om dagen · seneste {n} hele dage", pp_sub1:"kg · den ene hele dag indtil nu", pp_own:"Kedlen selv", pp_hand:"Startet manuelt",
+  pp_note:"Hver fyring tæller for den periode, der startede den.", pp_note_own:"“Kedlen selv” = den tændte selv for at holde vandet varmt.", pp_note_hand:"“Startet manuelt” = en start fra telefonen, websiden, Home Assistant eller kedlens panel.",
   ev_h:"Seneste hændelser", min:"min",
   sh_btn:"Del min brænder", sh_title:"Min pillebrænder", sh_sub:"{d} · {n} dages data", sh_sub1:"{d} · 1 dags data", sh_light:"Tændtid", sh_light_s:"minutter til flamme, typisk",
   sh_burns:"Fyringer pr. dag", sh_pel:"Piller pr. dag", sh_alarms:"Alarmer", sh_alarms_s:"seneste 30 dage", sh_ver:"Styringens version",
@@ -1575,6 +1593,7 @@ Object.assign(I18N.en,{
   nt_ev_burner_start:"The burner starts", nt_ev_burner_stop:"The burner stops", nt_ev_monitor_start:"The monitor (re)starts", nt_ev_daily:"A short summary of the last 24 h",
   nt_silo_kg:"“Silo low” below", nt_daily_at:"Summary at", nt_graph:"Add today's graph to the status reply", nt_graph_s:"When you send “status” from the phone, the answer has a small picture of the “Today and tomorrow morning” chart (07:00–22:00, at most one an hour). It goes via the ntfy server, like the text.", nt_lang_note:"Messages are written in the page’s language. The same message comes at most once every 30 minutes.",
   nt_test:"Send test", nt_busy:"Working…", nt_test_ok:"Test sent. Look at your phone.", nt_test_bad:"Not sent: {m}",
+  nt_net_split:"The Pi has internet, but the monitor cannot reach the alert server. Restart the monitor when the burner is off or waiting.",
   nt_none:"No message sent yet.", nt_err_net:"no connection to the server (internet?)", nt_last:"Last message: {t} — {r}", nt_ok:"sent",
   nt_cert_err:"Certificate problem. Check the Pi’s clock — a wrong clock breaks certificates. Or update the certificates.",
   nt_certs:"Certificates (they prove the server is the real one): from {d}, {n} certificates, from {s}.", nt_certs_sys:"Certificates: the system’s own.",
@@ -1594,6 +1613,7 @@ Object.assign(I18N.da,{
   nt_ev_burner_start:"Brænderen starter", nt_ev_burner_stop:"Brænderen stopper", nt_ev_monitor_start:"Monitoren (gen)starter", nt_ev_daily:"En kort opsummering af de seneste 24 t",
   nt_silo_kg:"“Lidt i siloen” under", nt_daily_at:"Opsummering kl.", nt_graph:"Tilføj dagens graf til svaret på status", nt_graph_s:"Når du sender “status” fra telefonen, har svaret et lille billede af grafen “I dag og i morgen tidlig” (kl. 7–22, højst ét i timen). Det går via ntfy-serveren, ligesom teksten.", nt_lang_note:"Beskederne skrives på sidens sprog. Den samme besked kommer højst én gang hvert 30. minut.",
   nt_test:"Send test", nt_busy:"Arbejder…", nt_test_ok:"Test sendt. Se på telefonen.", nt_test_bad:"Ikke sendt: {m}",
+  nt_net_split:"Pi’en har internet, men monitoren kan ikke nå besked-serveren. Genstart monitoren, når brænderen er slukket eller venter.",
   nt_none:"Ingen besked sendt endnu.", nt_err_net:"ingen forbindelse til serveren (internet?)", nt_last:"Sidste besked: {t} — {r}", nt_ok:"sendt",
   nt_cert_err:"Problem med certifikater. Tjek Pi’ens ur — et forkert ur ødelægger certifikater. Eller opdatér certifikaterne.",
   nt_certs:"Certifikater (de viser, at serveren er den rigtige): fra {d}, {n} certifikater, fra {s}.", nt_certs_sys:"Certifikater: systemets egne.",
@@ -2051,7 +2071,7 @@ function eventItems(n){
   const out=[], ev=(S&&S.events)||[];
   ev.slice().reverse().forEach(e=>{
     let what="", cause="", col="var(--ink3)";
-    if(e.type==="transition"){ const to=+e.to; if(to===6) return; what=(to===5&&+e.from===2)?t("ev_wait_warm"):stateWord(to); col=STATE_COLOR[to]||col; cause=srcText(e,srcMap()); }   // PAUSESTOP straight after a start = the boiler is still warm, nothing burns out
+    if(e.type==="transition"){ const to=+e.to; if(to===6) return; what=(to===5&&+e.from===2)?t("ev_wait_warm"):stateWord(to); col=STATE_COLOR[to]||col; cause=srcText(e,srcMap())||(e.at_start?t("found_restart"):""); }   // PAUSESTOP straight after a start = the boiler is still warm, nothing burns out
     else if(e.type==="alarm"){ if(!e.alarm) return; what=alarmName(e.alarm); col="var(--alarm)"; cause="ALARM "+e.alarm+(e.at_start?" · "+t("at_start"):""); }
     else if(e.type==="auto_reset"){ if(e.kind==="saved"){what=t("ev_saved");col="var(--ok)";} else if(e.kind==="gave_up"){what=t("ev_ar_gave");col="var(--alarm)";} else {what=t("ev_ar_try");}
       if(e.alarm) cause="ALARM "+e.alarm; }
@@ -2242,7 +2262,7 @@ function renderPath(el, rec){
   const tr=((S&&S.transitions)||[]).map(x=>({from:x.from==null?null:+x.from,to:+x.to,dwell:x.dwell_s,ep:x.epoch,alarm:x.alarm,start:!!x.at_start}));
   let k=-1; for(let i=tr.length-1;i>=0;i--) if(tr[i].to===6){k=i;break;}
   let chain=[], from=null, dwell=null;
-  if(k>=0&&tr[k].start){   // already in alarm when the program started: nothing known before it
+  if(k>=0&&tr[k].start&&tr[k].from==null){   // already in alarm when the program started: nothing known before it
     el.innerHTML=`<div class="path"><span class="a">ALARM ${rec.alarm||tr[k].alarm||""}</span></div>`+
       `<div class="note" style="font-size:13.5px;color:var(--ink2)">${esc(t("path_at_start"))}</div>`; return; }
   if(k>=0){ const part=tr.slice(Math.max(0,k-3),k+1); chain=[part[0].from].concat(part.map(x=>x.to)).filter(x=>x!=null); from=tr[k].from; dwell=tr[k].dwell; }
@@ -2600,8 +2620,8 @@ function renderHealthLine(el){
 // weak Wi-Fi / no internet for 15+ min (the server sends "net" only then)
 function renderNetLine(el){
   if(!el) return;
-  const n=S&&S.net, k=n?(n.down_min>=15?"down":n.weak_min>=15?"weak":""):"";
-  el.innerHTML=k?`<div class="hline" role="status"><span style="font-size:18px">!</span><span>${esc(t("net_"+k,{n:n[k+"_min"]}))}</span></div>`:"";
+  const x=netText(S&&S.net,S&&S.now);
+  el.innerHTML=x?`<div class="hline" role="status" id="netMsg"><span style="font-size:18px">!</span><span>${esc(x)}</span></div>`:"";
 }
 // the monitor cannot write its files now (SD card full?) (the server sends "disk" only then)
 function renderDiskLine(el){
@@ -2629,7 +2649,8 @@ function renderToday(el, alarm){
   const sp=REC&&REC.setpoint, bv=rows.map(r=>r.boiler_c).filter(v=>v!=null);
   const WX=S&&S.weather, wx=(wxFresh()&&WX.hourly||[]).filter(h=>h[0]>=t0-3600&&h[0]<=t1+3600), wv=wx.map(h=>h[1]);
   let lo=Math.min(20,...bv,...wv), hi=Math.max(sp!=null?sp+5:70,...bv); lo=Math.floor(lo/10)*10; hi=Math.ceil(hi/10)*10;
-  const Y=v=>y1-(y1-y0)*(v-lo)/(hi-lo);
+  let yT=y0;                       // the top of the lines: lower when the plan labels take a second or third row
+  const Y=v=>y1-(y1-yT)*(v-lo)/(hi-lo);
   let s="";
   // plan bands first (faded background), names on top. A label that would overlap the previous one goes one row
   // lower; only if every row is taken is it left out (the marker line stays). On narrow screens (phones) a label is
@@ -2658,10 +2679,11 @@ function renderToday(el, alarm){
     s+=`<rect x="${a.toFixed(1)}" y="${y0-14}" width="${Math.max(3,z-a).toFixed(1)}" height="${y1-y0+18}" rx="8" style="fill:var(${keep?"--planKeep":"--planStart"})" opacity="${b.b<now?0.45:0.85}"/>`;
     s+=`<line x1="${a.toFixed(1)}" x2="${a.toFixed(1)}" y1="${y0-14}" y2="${y1+4}" style="stroke:var(--planText)" stroke-width="1.2" stroke-dasharray="${keep?"0":"3 3"}" opacity=".7"/>`;
     if(narrow||z-a>34) s+=lab(a,narrow?hm(b.a):(b.name||t("lg_keep"))); });
+  const used=lastEnd.filter(e=>e>-1e9).length; if(used>1) yT=y0+13*(used-1)+4;   // the labels stay above the lines
   for(let g=lo; g<=hi; g+=10){ const y=Y(g); s+=`<line x1="${x0}" x2="${x1}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" style="stroke:var(--grid)"/><text class="ax" x="${x0-6}" y="${(y+4).toFixed(1)}" text-anchor="end">${g}°</text>`; }
   if(sp!=null) s+=`<line x1="${x0}" x2="${x1}" y1="${Y(sp).toFixed(1)}" y2="${Y(sp).toFixed(1)}" style="stroke:var(--tgt)" stroke-dasharray="3 4"/>`;
   // burner power (0-100 %, right axis) as a thin line, with the stop limit
-  const YP=v=>y1-(y1-y0)*v/100, sl=W.stop_pct;
+  const YP=v=>y1-(y1-yT)*v/100, sl=W.stop_pct;
   [0,50,100].forEach(v=>{ s+=`<text class="ax" x="${x1+4}" y="${(YP(v)+4).toFixed(1)}" style="fill:var(--fanLine)">${v}%</text>`; });
   // "never colder than" (only when switched on), on the temperature scale
   const mc=W.min_boiler_c; if(mc>0) s+=`<line x1="${x0}" x2="${x1}" y1="${Y(mc).toFixed(1)}" y2="${Y(mc).toFixed(1)}" style="stroke:#58A6FF" stroke-dasharray="6 4" opacity=".85"/><text class="ax" x="${x0+4}" y="${(Y(mc)-4).toFixed(1)}" style="fill:#58A6FF">${esc(t("min_c_x",{c:mc}))}</text>`;
@@ -2673,11 +2695,11 @@ function renderToday(el, alarm){
     if(WX.c!=null){ const xn_=X(now); s+=`<circle cx="${xn_.toFixed(1)}" cy="${Y(WX.c).toFixed(1)}" r="3.5" style="fill:var(--outLine,#4E8FD0)"/><text class="ax" x="${(xn_+6).toFixed(1)}" y="${(Y(WX.c)-6).toFixed(1)}" style="fill:var(--outLine,#4E8FD0);font-weight:600">${fmt(WX.c,1)}°</text>`; } }
   stateSegs(rows,t0,now,900).forEach(g=>{ if(!BURNING.includes(g.s)) return;
     s+=`<rect x="${X(g.b).toFixed(1)}" y="${y1+8}" width="${Math.max(3,X(g.e)-X(g.b)).toFixed(1)}" height="6" rx="3" style="fill:var(--ember)"/>`; });
-  for(let e=Math.ceil(t0/10800)*10800; e<=t1; e+=10800){ const hh=new Date(e*1000).getHours(); s+=`<text class="ax" x="${X(e).toFixed(1)}" y="${H-6}" text-anchor="middle">${String(hh).padStart(2,"0")}</text>`; }
+  for(let e=Math.ceil(t0/10800)*10800; e<=t1; e+=10800){ const hh=new Date(e*1000).getHours(); if(Math.abs(X(e)-X(now))<24) continue; s+=`<text class="ax" x="${X(e).toFixed(1)}" y="${H-6}" text-anchor="middle">${String(hh).padStart(2,"0")}</text>`; }
   if(night){ const xm=X(day0); s+=`<line x1="${xm.toFixed(1)}" x2="${xm.toFixed(1)}" y1="${y0-14}" y2="${y1+14}" style="stroke:var(--grid)" stroke-width="2"/><text class="ax" x="${(xm+4).toFixed(1)}" y="${y1+12}">${esc(t("today_lc"))}</text>`; }
   if(eve){ const xm=X(day0+86400), tw=t("tomorrow").length*6.5+8, hit=nx&&nx<t1&&X(nx)>xm&&X(nx)<xm+4+tw;  // the next-start marker under the label: lift the label into the plot
     s+=`<line x1="${xm.toFixed(1)}" x2="${xm.toFixed(1)}" y1="${y0-14}" y2="${y1+14}" style="stroke:var(--grid)" stroke-width="2"/><text class="ax" x="${(xm+4).toFixed(1)}" y="${hit?y1-4:y1+12}">${esc(t("tomorrow"))}</text>`; }
-  const xn=X(now); s+=`<line x1="${xn.toFixed(1)}" x2="${xn.toFixed(1)}" y1="${y0}" y2="${y1+14}" style="stroke:var(--ink)" stroke-width="1.5"/><text class="ax" x="${xn.toFixed(1)}" y="${y0-16}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${esc(t("now"))}</text>`;
+  const xn=X(now); s+=`<line x1="${xn.toFixed(1)}" x2="${xn.toFixed(1)}" y1="${y0}" y2="${y1+14}" style="stroke:var(--ink)" stroke-width="1.5"/><text class="ax" id="todayNow" x="${xn.toFixed(1)}" y="${H-6}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${esc(t("now"))}</text>`;
   if(nx&&nx<t1){ const xs=X(nx); s+=`<path d="M${(xs-6).toFixed(1)} ${y1+16} L${(xs+6).toFixed(1)} ${y1+16} L${xs.toFixed(1)} ${y1+8} Z" style="fill:var(--planText)"/>`; }
   c.innerHTML=`<svg viewBox="0 0 ${Wd} ${H}" width="${Wd}" height="${H}" style="display:block;max-width:100%">${s}${labs}</svg>`;
 }
@@ -2742,11 +2764,11 @@ function warmInHTML(){
 function perPeriodHTML(){
   const d=insData("pellets_period"), ps=d&&d.periods?d.periods:[];
   if(!ps.length) return "";
-  const mx=Math.max(0.1,...ps.map(x=>x.kg)), own=ps.some(x=>x.name==null);
+  const mx=Math.max(0.1,...ps.map(x=>x.kg)), own=ps.some(x=>x.name==null&&!x.hand), hand=ps.some(x=>x.hand);
   return `<div class="po-part"><div class="cardh"><b>${esc(t("pp_h"))}</b><span class="note">${esc(d.days===1?t("pp_sub1"):t("pp_sub",{n:d.days}))}</span></div>
-    <div class="pp" id="ppRows">${ps.map(x=>`<div><div><span>${esc(x.name==null?t("pp_own"):x.name)}</span><b>${esc(nf(x.kg,1))} kg</b></div><i><u style="width:${(100*x.kg/mx).toFixed(1)}%${x.name==null?";background:var(--rest)":""}"></u></i></div>`).join("")}</div>
+    <div class="pp" id="ppRows">${ps.map(x=>`<div><div><span>${esc(x.hand?t("pp_hand"):x.name==null?t("pp_own"):x.name)}</span><b>${esc(nf(x.kg,1))} kg</b></div><i><u style="width:${(100*x.kg/mx).toFixed(1)}%${x.name==null&&!x.hand?";background:var(--rest)":""}"></u></i></div>`).join("")}</div>
     <div class="pp-tot" id="ppTotal" style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><span>${esc(t("pp_total"))}</span><b>≈ ${esc(nf(ps.reduce((a,x)=>a+(+x.kg||0),0),1))} kg</b></div>
-    <p class="note" style="margin-top:10px">${esc(t("pp_note")+(own?" "+t("pp_note_own"):""))}</p></div>`;
+    <p class="note" style="margin-top:10px">${esc(t("pp_note")+(own?" "+t("pp_note_own"):"")+(hand?" "+t("pp_note_hand"):""))}</p></div>`;
 }
 function planOutHTML(){
   const a=warmInHTML(), b=perPeriodHTML();
@@ -3048,7 +3070,11 @@ function mapHTML(cc,sel){
   let g=cc==="DK"?`<rect x="210" y="6" width="62" height="46" rx="6" fill="none" style="stroke:var(--line)"/>`:"";
   P.forEach(([n,la,lo,pop])=>{ const [x,y]=mapXY(cc,la,lo), r=pop>500000?3.6:pop>100000?2.9:pop>20000?2.2:1.6;
     g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" style="fill:var(--ink3)" opacity=".7"/>`; });
+  const sx=sel&&sel.lat!=null&&(sel.cc||wxSelCC(sel))===cc?mapXY(cc,sel.lat,sel.lon):null;      // the chosen place's label box
+  const sb=sx?(sx[0]>180?[sx[0]-13-String(sel.name||"").length*7,sx[0]+4]:[sx[0]-4,sx[0]+13+String(sel.name||"").length*7]):null;
   P.forEach(([n,la,lo])=>{ if(!big.has(n)) return; const [x,y]=mapXY(cc,la,lo), L=x>200&&!(cc==="DK"&&lo>14.4);
+    const nb=L?[x-5-n.length*5,x]:[x,x+5+n.length*5];
+    if(sb&&Math.abs(y-sx[1])<13&&nb[0]<sb[1]&&nb[1]>sb[0]) return;
     g+=`<text x="${(L?x-5:x+5).toFixed(1)}" y="${(y+3.5).toFixed(1)}"${L?` text-anchor="end"`:""} font-size="9" style="fill:var(--ink2)">${esc(n)}</text>`; });
   if(sel&&sel.lat!=null&&(sel.cc||wxSelCC(sel))===cc){ const [x,y]=mapXY(cc,sel.lat,sel.lon), L=x>180;
     g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="11" style="fill:var(--ember,#E8692A)" opacity=".18"/>`+
@@ -3061,7 +3087,9 @@ function wxCardHTML(noTitle,noNote){         // noTitle/noNote: the page around 
   const w=(S&&S.weather)||{}, on=!!w.enabled, cfg=((SETS&&SETS.settings)||{}).weather||{};
   if(!WX_CC) WX_CC=wxSelCC(cfg);
   let state="";
-  if(on){ if(w.c!=null) state=t("wx_now",{c:nf(w.c,1),n:w.name||"",lo:w.low_24h!=null?nf(Math.round(w.low_24h)+0,0):"–",hi:w.high_24h!=null?nf(Math.round(w.high_24h)+0,0):"–"})+(w.age_min>75?" · "+t("wx_old",{m:w.age_min}):"");
+  const at=w.at||(nowEp()-(w.age_min||0)*60);
+  if(on){ if(w.c!=null&&w.age_min>180) state=t("wx_then",{c:nf(w.c,1),n:w.name||"",a:w.age_min<2880?t("wx_ago_h",{h:Math.round(w.age_min/60)}):dmon(at)+" "+clock(at)});
+    else if(w.c!=null) state=t("wx_now",{c:nf(w.c,1),n:w.name||"",lo:w.low_24h!=null?nf(Math.round(w.low_24h)+0,0):"–",hi:w.high_24h!=null?nf(Math.round(w.high_24h)+0,0):"–"})+(w.age_min>75?" · "+t("wx_old",{m:w.age_min}):"");
     else state=w.error?t("wx_err"):t("wx_wait"); }
   return `<div class="card" style="margin-top:16px"><div class="cardh" style="align-items:center"><div>${noTitle?"":`<div class="lbl h">${esc(t("wx_title"))}</div>`}
       ${on&&state?`<div style="margin-top:6px;font-weight:600">${esc(state)}</div>`:""}</div>
@@ -3134,10 +3162,14 @@ const NT_MSG_DA=[[/^no topic$/,"intet emne"],[/^make a topic first$/,"lav et emn
   [/^no connection to the server \((\w+)\)$/,"ingen forbindelse til serveren ($1)"],
   [/^(certificate problem|secure connection failed) - .*$/,"problem med certifikater - tjek Pi’ens ur (et forkert ur ødelægger certifikater)"]];
 const ntMsg=m=>{ m=String(m||"?"); if(LANG==="da") for(const [re,da] of NT_MSG_DA) if(re.test(m)) return m.replace(re,da); return m; };
-function ntResult(r){
-  if(!r) return t("nt_none");
+function ntResult(r,s){
+  const n=s&&+s.waiting||0, ok=s&&s.last_ok_t, more=[];        // "waiting" / "last_ok_t": only from newer monitors
+  if(n>0) more.push(n===1?t("nt_wait1"):t("nt_wait",{n}));
+  if(ok&&(n>0||(r&&!r.ok))) more.push(t("nt_sent_at",{t:dmon(ok)+" "+hhmm(ok)}));
+  const tail=more.length?" · "+more.join(" · "):"";
+  if(!r) return t("nt_none")+tail;
   const when=dmon(r.t)+" "+hhmm(r.t);
-  return t("nt_last",{t:when,r:r.ok?t("nt_ok"):(r.kind==="cert"?t("nt_cert_err"):r.kind==="net"?t("nt_err_net"):ntMsg(r.msg))});
+  return t("nt_last",{t:when,r:r.ok?t("nt_ok"):(r.kind==="cert"?t("nt_cert_err"):r.kind==="net"?t("nt_err_net"):ntMsg(r.msg))})+tail;
 }
 const NT_GROUPS=[["problems",["alarm","alarm_clear","link_lost","link_back","pi","net"]],["reminders",["silo_low","ash","daily"]],["activity",["burner_start","burner_stop","monitor_start"]]];
 function ntCardHTML(){
@@ -3151,7 +3183,7 @@ function ntCardHTML(){
   const evRow=k=>`<div class="f-row"><div class="f-t"><b>${esc(t("nt_ev_"+k))}</b>${k==="silo_low"?`<span>${esc(t("nt_silo_kg"))}</span>`:k==="daily"?`<span>${esc(t("nt_daily_at"))}</span>`:""}${msg("nt."+k)}</div><div class="f-c">${extra[k]||""}${sw(`data-ntev="${k}"`,ev[k])}</div></div>`;
   return `<div id="ntCard">${NT_NEW?ntNewHTML(s):""}<div class="card"><div class="f-row"><div class="f-t"><b>${esc(t("nt_sw"))}</b><span>${esc(t("nt_s")+(on?"":" "+t("nt_off")))}</span>${msg("nt.enabled")}</div><div class="f-c">${sw('id="ntOn"',on)}</div></div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn ${on?"emb":"sec"}" data-nt="test"${on?"":` style="opacity:.6"`}>${esc(t("nt_test"))}</button>
-        <span class="note" id="ntLast">${esc(ntResult(s.last))}</span></div></div>
+        <span class="note" id="ntLast">${esc(ntResult(s.last,s))}</span></div>${s.net_split?`<div class="note" style="margin-top:8px;color:var(--amberText)" role="status">${esc(t("nt_net_split"))}</div>`:""}</div>
     <div class="card"><div class="st-cap" style="margin:0 0 8px">${esc(t("nt_phone"))}</div>
       <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
         <p class="note" style="flex:1 1 220px;min-width:0;line-height:1.7"><b>${esc(t("nt_topic_what"))}</b><br>${esc(t("nt_help1"))}<br>${esc(t("nt_help2"))}<br>${esc(t("nt_help3"))}</p>
@@ -3315,7 +3347,7 @@ function renderPellets(){
   else if(!s){ head=t("not_setup"); lead=t("setup_hint"); }
   else { const late=s.buy_by!=null && s.buy_by<=nowEp()+86400;
     head=s.buy_by==null?(nf(s.left,0)+" kg"):(late?t("buy_now"):t("buy_before",{d:dmon(s.buy_by)}));
-    lead=s.buy_by_src==="weather"?t("using_wx"):s.per_day==null?t("using_wait"):(s.days_basis||0)>=5?t("using",{p:nf(s.per_day,1)}):   // the same number as History
+    lead=s.buy_by_src==="weather"?t("using_wx"):s.per_day==null?t("using_wait"):(s.days_basis||0)>=5?t("using",{p:nf(s.per_day,1),n:s.days_basis}):   // the same number as History
       t((s.days_basis||1)===1?"using_early1":"using_early",{p:nf(s.per_day,1),n:s.days_basis});                                   // from 1-4 days: say it is early
     ledger=`<div class="ledger"><div><span>${esc(t("led_set",{d:dmon(s.at)}))}</span><b>${nf(s.kg_set,0)} kg</b></div>
       <div><span>${esc(t("burned_since"))}</span><b>${Math.round(s.burned||0)>0?"− ":""}${nf(s.burned||0,0)} kg</b></div>
@@ -3329,9 +3361,11 @@ function renderPellets(){
     <div class="card" style="margin-top:20px"><div class="cardh"><span class="lbl h">${esc(t("ppd_h"))}</span><span class="note">${fa!=null?esc(t("ppd_sub",{a:nf(fa,1)})):""}</span></div><div class="chart" id="cPPD"></div></div>
     ${ashCardHTML()}
     ${OPT&&OPT.wx?`<div class="card" style="margin-top:20px"><div id="wxHelp"></div></div>`:""}`;
-  if(OPT&&OPT.wx) pwDraw(document.getElementById("wxHelp"),OPT.wx,s,GR_COL,!!(S&&S.weather&&S.weather.enabled));
+  if(OPT&&OPT.wx) pwDraw(document.getElementById("wxHelp"),OPT.wx,s,GR_COL,!!(S&&S.weather&&S.weather.enabled),S&&S.weather);
   const wd=(S&&S.weather&&S.weather.enabled&&S.weather.days)||{}, sh=fa==null?[]:days;   // no finished day that burned: "No days recorded yet", not empty axes
   bars(document.getElementById("cPPD"), dayLabels(days), sh.map(dayFuel), "#C99A5B", "kg", sh.map(d=>wd[d.day]??null));
+  const noT=S&&S.weather&&S.weather.enabled?sh.filter(d=>wd[d.day]==null).length:0;    // weather on, but days without it
+  if(noT) document.getElementById("cPPD").insertAdjacentHTML("beforeend",`<div class="note" id="ppdNoWx" style="margin-top:4px">${esc(t("ppd_nowx",{n:noT}))}</div>`);
   chartAsh(document.getElementById("cAsh"));
 }
 // ash build-up: bars = ash made each day (from that day's pellets), line = ash in the bin since "Just emptied",
@@ -4166,7 +4200,8 @@ function updDraw(){
   if(card){ card.hidden=!UPD; card.innerHTML=updCardHTML(UPD_CLS); }
   if(!UPD){ const v=(S&&S.version)||(ABOUT&&ABOUT.version);   // no updater here: just the version
     el.textContent=v?t("upd_ver",{v}):""; el.hidden=!v; if(!v&&!S) setTimeout(updDraw,10000); return; }
-  const v=UPD.view; let h=esc(updT("ver",v));
+  // "Version" = the one that runs (status.json, as in About); update.json's "current" is only the updater's last word
+  const v=UPD.view; let h=esc(updT("ver",S&&S.version?{current:"v"+String(S.version).replace(/^v/,"")}:v));
   if(v.busy||UPD_LOOK.includes(v.key)||["updated","went_back","offline"].includes(v.key)) h+=" · "+esc(updStateText());
   h+=v.btn&&v.btn!=="retry"?` · <a href="#settings/about" data-upd="${v.btn==="install"?"install":"check"}">${esc(updT("btn_"+v.btn,v))}</a>`:` · <a href="#settings/about">${esc(updT("open"))}</a>`;
   el.innerHTML=h; el.hidden=false;

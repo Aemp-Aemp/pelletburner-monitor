@@ -13,7 +13,9 @@ What it does while the Pi has no network (no cable, Wi-Fi not connected or witho
   meanwhile      'connection up' every 3 min and the radio every 20 min while the hotspot is off; nothing at all
                  while the hotspot is on (a phone may be using it)
 Always: known Wi-Fi connections get autoconnect-retries 0 (try forever) and power save off.
-Never touches the USB link to the boiler or the monitor's container. Never writes Wi-Fi names (connections are
+While online: when the monitor's container has a stale DNS file (it was started while the Pi was offline), the
+host's /etc/resolv.conf is copied into it in place. The container is never restarted.
+Never touches the USB link to the boiler. Never writes Wi-Fi names (connections are
 picked by type and used by UUID). Events go to <data dir>/wifi-watchdog.jsonl ("lost", "action", "setup", "back").
 Off: WIFI_WATCHDOG=no in pelletpi/settings.txt on the card's boot drive, or in /etc/default/pelletpi-wifi-watchdog.
 
@@ -25,6 +27,7 @@ import datetime, json, os, subprocess, sys, time
 
 HOTSPOT = "pelletpi-setup"          # the setup hotspot's connection (pelletpi_wifi_setup.py)
 SETUP_UNIT = "pelletpi-wifi-setup.service"
+CONTAINER = "pelletburner"          # the monitor's container (docker-compose.yml container_name)
 STATE_FILE = "/run/pelletpi/wifi-watchdog.json"     # cleared at every start (tmpfs)
 CARD_SETTINGS = "/boot/firmware/pelletpi/settings.txt"
 CONF = "/etc/default/pelletpi-wifi-watchdog"
@@ -188,21 +191,74 @@ def decide(st, o, now, known, scan_err, setup_active):
 
 # ---------------------------------------------------------------- doing
 def connect(dev, known):
-    """'connection up' for each known Wi-Fi (most recent first) until one works; it also clears NetworkManager's
-    'failed / no-secrets' mark. Without known ones: let NetworkManager pick ('device connect')."""
+    """A fresh scan, then 'connection up' for each known Wi-Fi (most recent first) until one works; it also clears
+    NetworkManager's 'failed / no-secrets' mark. ('device connect' is not used: it always fails for Wi-Fi with
+    "A 'wireless' setting is required".)"""
+    if dev:
+        run(["nmcli", "device", "wifi", "rescan", "ifname", dev], timeout=30)
+        time.sleep(5)                              # the scan results come in
     for uuid in known[:3]:
         if run(["nmcli", "-w", "40", "connection", "up", "uuid", uuid] + (["ifname", dev] if dev else []),
                timeout=60)[0] == 0:
             return True
-    if dev:
-        return run(["nmcli", "-w", "40", "device", "connect", dev], timeout=60)[0] == 0
     return False
 
 
-def radio():
+def dev_state():
+    """State of the first Wi-Fi device ('' when there is none)."""
+    code, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"])
+    for ln in out.splitlines() if code == 0 else []:
+        f = fields(ln)
+        if len(f) >= 3 and f[1] == "wifi":
+            return f[2]
+    return ""
+
+
+def radio(wait=15):
+    """Radio off and on, then wait (up to `wait` s) until the Wi-Fi device is ready again: a 'connection up' right
+    after 'radio on' fails with "not available on device"."""
     run(["nmcli", "radio", "wifi", "off"])
     time.sleep(3)
-    return run(["nmcli", "radio", "wifi", "on"])[0] == 0
+    ok = run(["nmcli", "radio", "wifi", "on"])[0] == 0
+    for _ in range(wait):
+        st = dev_state()
+        if st and not st.startswith("unavailable"):
+            break
+        time.sleep(1)
+    return ok
+
+
+# ---------------------------------------------------------------- the container's DNS
+def nameservers(text):
+    return [ln.split()[1] for ln in text.splitlines() if ln.strip().startswith("nameserver") and len(ln.split()) > 1]
+
+
+def sync_container_dns(name=CONTAINER, host_file="/etc/resolv.conf", dry=False):
+    """The monitor's container (network_mode: host) gets a COPY of the host's resolv.conf when it starts. Started
+    while the Pi was offline, that copy has no nameserver, and it never gets one: no alerts, no weather.
+    When the host has nameservers and the container's copy differs, write the host's text into the copy in place
+    (same file, so the container sees it at once; no restart). -> True when it was changed."""
+    code, out = run(["docker", "inspect", "-f", "{{.ResolvConfPath}}", name], timeout=20)
+    path = out.strip() if code == 0 else ""
+    if not path or not os.path.isabs(path):
+        return False                               # no docker, or no such container
+    try:
+        with open(host_file, encoding="utf-8", errors="replace") as f:    # follows a symlink (systemd-resolved)
+            host = f.read()
+        if not nameservers(host) or os.path.islink(path) or not os.path.isfile(path):
+            return False                           # host offline, or not Docker's own plain file: leave it
+        with open(path, encoding="utf-8", errors="replace") as f:
+            cur = f.read()
+        if nameservers(cur) == nameservers(host):
+            return False
+        if not dry:
+            with open(path, "r+", encoding="utf-8") as f:    # in place: the bind mount keeps the same file
+                f.seek(0)
+                f.write(host)
+                f.truncate()
+        return True
+    except OSError:
+        return False
 
 
 def driver():
@@ -256,9 +312,7 @@ def log_event(data, ev, now, dry=False, **kw):
                 f.seek(-(LOG_MAX // 2), 2)
                 tail = f.read()
             keep = tail.split(b"\n", 1)[1] if b"\n" in tail else b""
-            with open(path + ".new", "wb") as f:
-                f.write(keep)
-            os.replace(path + ".new", path)
+            write_replace(path, keep)
     except OSError:
         pass
     try:
@@ -277,12 +331,28 @@ def load_state(path):
         return {}
 
 
+def write_replace(path, data):
+    """Write `data` (bytes) to `path` through path.new and a rename. When the rename is refused (Windows: a virus
+    scanner or indexer can hold the new file for a moment), write the file directly instead, so the data is never
+    lost. On the Pi the rename does not fail."""
+    tmp = path + ".new"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    try:
+        os.replace(tmp, path)
+    except OSError:
+        with open(path, "wb") as f:
+            f.write(data)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
 def save_state(path, st):
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path + ".new", "w") as f:
-            json.dump(st, f)
-        os.replace(path + ".new", path)
+        write_replace(path, json.dumps(st).encode("utf-8"))
     except OSError:
         pass
 
@@ -301,6 +371,8 @@ def once(data, now=None, dry=False, state_file=None):
                       min=round((now - st["down_since"]) / 60), actions=st.get("n_act", 0),
                       via="cable" if o["cable"] and not o["wifi_ok"] else "wifi")
         keep = {k: st[k] for k in ("t_driver", "n_driver", "t_fix") if k in st}
+        if sync_container_dns(dry=dry):
+            log_event(data, "dns", now, dry, note="container DNS updated from the host")
         if now - keep.get("t_fix", 0) >= FIX_EVERY:
             fix_connections(dry=dry)
             keep["t_fix"] = now

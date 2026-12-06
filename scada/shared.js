@@ -24,6 +24,18 @@ const api=(path,body)=>fetch(path, body===undefined?{cache:"no-cache"}:
 // a day and month, "28 Nov" / "28. nov" (Danish without the month's own full stop, so a sentence that ends with a
 // date gets one full stop); "—" when there is none
 const dmon=ep=>ep?new Date(ep*1000).toLocaleDateString(LOC(),{day:"numeric",month:"short"}).replace(/\.$/,""):"—";
+// weak Wi-Fi / no internet for 15+ min (/status.json "net", sent only then): one line for both pages, "" when fine.
+// A long spell (3 h or more) says since when, so a week-long outage does not read as minutes. now = the server's time
+const NET_TXT={en:{down:"The monitor has had no internet for {n} min. Phone alerts and the weather can’t get out.",
+  down_since:"The monitor has had no internet since {d}. Phone alerts and the weather can’t get out.",
+  weak:"The monitor’s Wi-Fi signal has been weak for {n} min.", weak_since:"The monitor’s Wi-Fi signal has been weak since {d}."},
+ da:{down:"Monitoren har ikke haft internet i {n} min. Beskeder til telefonen og vejret kommer ikke ud.",
+  down_since:"Monitoren har ikke haft internet siden {d}. Beskeder til telefonen og vejret kommer ikke ud.",
+  weak:"Monitorens Wi-Fi-signal har været svagt i {n} min.", weak_since:"Monitorens Wi-Fi-signal har været svagt siden {d}."}};
+function netText(n,now){
+  const k=n?(n.down_min>=15?"down":n.weak_min>=15?"weak":""):""; if(!k) return "";
+  const m=n[k+"_min"], at=(now||Date.now()/1000)-m*60, T=NET_TXT[LANG]||NET_TXT.en;
+  return (m>=180?T[k+"_since"].replace("{d}",dmon(at)+" "+clock(at)):T[k].replace("{n}",m)); }
 // a chart's width: the element's own, at least 260 px (def = before it is laid out)
 const grW=(el,def)=>Math.max(260,Math.round((el&&el.clientWidth)||def||600));
 // a typed number: plain digits with one . or , only (not "0x10", "1e3", "+5"); anything else -> NaN
@@ -337,7 +349,7 @@ const UPD_TXT={
   ph_install:"Installing {to} and testing it with your boiler (up to 7 minutes). The page may be away for a moment.",
   ph_back:"Going back to {to}…",
   uptodate:"You have the newest version.",
-  offline:"No internet. Share internet from your phone (hotspot) and try again.",
+  offline:"Could not check for updates: no internet. Share internet from your phone (hotspot) and try again.",
   no_release:"There is no release to install yet.",
   no_repo:"This Pi has no update address, so it cannot update. See “Updating” in the guide.",
   updated:"Now on {current}.",
@@ -373,7 +385,7 @@ const UPD_TXT={
   ph_install:"Installerer {to} og afprøver den med din kedel (op til 7 minutter). Siden kan være væk et øjeblik.",
   ph_back:"Går tilbage til {to}…",
   uptodate:"Du har den nyeste version.",
-  offline:"Intet internet. Del internet fra din telefon (hotspot), og prøv igen.",
+  offline:"Kunne ikke søge efter opdateringer: intet internet. Del internet fra din telefon (hotspot), og prøv igen.",
   no_release:"Der er endnu ingen udgave at installere.",
   no_repo:"Denne Pi har ingen opdateringsadresse og kan derfor ikke opdatere. Se “Opdatering” i guiden.",
   updated:"Nu på {current}.",
@@ -443,7 +455,7 @@ const GR_TXT={
   ch_same:"No clear change in time to flame", ch_few:"Too few starts since the change to say ({n} of {need})",
   ch_mixed:"Mixed: the flame comes {d} min sooner, but {a} of {na} starts did not light", ch_failed:"Worse: {a} of {na} starts did not light",
   ch_few_before:"Too few starts before the change to compare", ch_batch:"The pellet batch changed too, so it cannot say",
-  ch_what:"Changed {d}: {p}.", ch_n:"{b} starts before, {a} after.", ch_many:"Several things changed at once: the graph cannot tell which one did it.",
+  ch_what:"Changed {d}: {p}.", ch_n:"{b} starts before, {a} after (at most the 20 nearest the change on each side).", ch_many:"Several things changed at once: the graph cannot tell which one did it.",
   ch_batch_note:"A new pellet batch lights differently, so a settings change cannot be judged across it.",
   ch_p_batch:"new pellet batch “{n}”", ch_p_clean:"burner cleaned", ch_p_cleaned:"Cleaned: {w}", cl_burner:"burner", cl_fan:"fan", cl_sensor:"flame sensor", ch_pick:"Change",
   ch_band:"Only lightings with the boiler at {a}–{b} °C at start are compared ({n} others left out). Relights and starts that went on burning are never counted.",
@@ -463,13 +475,14 @@ const GR_TXT={
   wx_at0:"At {t} °C about {a} kg a day", wx_yday:"yesterday", wx_young:"Still a young line: the buy-by date uses the plain average until {n} days are learned.",
   wx_ax_x:"outside, average of the day", wx_ax_y:"kg a day", wx_week:"The coming week",
   wx_week_note:"kg a day from the weather forecast · ±{a} kg over the week", wx_nofc:"No weather forecast yet.",
+  wx_stale:"No outside temperature since {d} (no internet?), so it cannot learn now.",
   wx_foot:"Learned from {n} days. Most days are within ±{b} kg of the line. Sun, wind and hot water use move single days."},
  da:{ch_h:"Hjalp ændringen?", ch_sub:"Hver prik er én optænding · samme kedel, før og efter",
   ch_better:"Ja: flammen kommer nu {d} min hurtigere", ch_worse:"Nej: flammen kommer nu {d} min senere",
   ch_same:"Ingen klar forskel i tid til flamme", ch_few:"For få starter siden ændringen til at sige noget ({n} af {need})",
   ch_mixed:"Blandet: flammen kommer {d} min hurtigere, men {a} af {na} starter tændte ikke", ch_failed:"Værre: {a} af {na} starter tændte ikke",
   ch_few_before:"For få starter før ændringen til at sammenligne", ch_batch:"Pillepartiet skiftede også, så det kan ikke siges",
-  ch_what:"Ændret {d}: {p}.", ch_n:"{b} starter før, {a} efter.", ch_many:"Flere ting blev ændret på én gang: grafen kan ikke sige, hvilken der gjorde det.",
+  ch_what:"Ændret {d}: {p}.", ch_n:"{b} starter før, {a} efter (højst de 20 nærmest ændringen på hver side).", ch_many:"Flere ting blev ændret på én gang: grafen kan ikke sige, hvilken der gjorde det.",
   ch_batch_note:"Et nyt pilleparti tænder anderledes, så en ændret indstilling kan ikke bedømmes hen over det.",
   ch_p_batch:"nyt pilleparti “{n}”", ch_p_clean:"brænder renset", ch_p_cleaned:"Renset: {w}", cl_burner:"brænder", cl_fan:"røgsuger", cl_sensor:"flammeføler", ch_pick:"Ændring",
   ch_band:"Kun optændinger med kedlen på {a}–{b} °C ved start sammenlignes ({n} andre udeladt). Genoptændinger og starter, der brændte videre, tælles aldrig med.",
@@ -489,6 +502,7 @@ const GR_TXT={
   wx_at0:"Ved {t} °C ca. {a} kg om dagen", wx_yday:"i går", wx_young:"Linjen er stadig ung: købsdatoen bruger det almindelige gennemsnit, til {n} dage er lært.",
   wx_ax_x:"ude, døgnets gennemsnit", wx_ax_y:"kg om dagen", wx_week:"Den kommende uge",
   wx_week_note:"kg om dagen ud fra vejrudsigten · ±{a} kg over ugen", wx_nofc:"Ingen vejrudsigt endnu.",
+  wx_stale:"Ingen udetemperatur siden {d} (intet internet?), så den kan ikke lære lige nu.",
   wx_foot:"Lært af {n} dage. De fleste dage ligger inden for ±{b} kg af linjen. Sol, vind og varmt vand flytter enkelte dage."}};
 const grT=(k,p)=>{ let s=(GR_TXT[LANG]||GR_TXT.en)[k]; if(s==null) s=k; for(const x in (p||{})) s=s.split("{"+x+"}").join(p[x]); return s; };
 // a change's parts in words: "Start fuel 60 → 40 s, new pellet batch “B”", "Cleaned: burner, fan"
@@ -550,15 +564,17 @@ document.addEventListener("change",e=>{
   CH_PICK=+e.target.value; chDraw(document.getElementById(CH_ARGS[0]),CH_ARGS[1],CH_ARGS[2],CH_ARGS[3]);
 });
 // graph 2: learning, or the scatter with the line and the coming week. stock = api/optimiser "stock" (or null),
-// on = the outside temperature is turned on
-function pwDraw(el,wx,stock,c,on){
+// on = the outside temperature is turned on, w = /status.json "weather" (optional: its age says when none came for a day)
+function pwDraw(el,wx,stock,c,on,w){
   if(!el) return;
   if(!wx){ el.innerHTML=""; return; }
   const head=c.head(grT("wx_h"),grT("wx_sub"));
+  const old=w&&w.enabled&&w.age_min!=null&&w.age_min>1440?(w.at||(Date.now()/1000-w.age_min*60)):0;
+  const stale=old?`<p id="wxStale" style="margin:8px 0 0;font-weight:600">${esc(grT("wx_stale",{d:dmon(old)}))}</p>`:"";
   if(!wx.learned){
     const why=wx.why==="spread"?grT("wx_spread",{s:fmt(wx.spread,1),need:fmt(wx.need_spread,0)}):wx.why==="fit"?grT("wx_fit"):"";
     el.innerHTML=`${head}<div id="wxLearn" style="margin-top:10px;font-size:17px;font-weight:650;color:${c.dim}">${esc(grT("wx_learn",{n:wx.n,need:wx.need}))}</div>
-      ${why?`<p style="margin:6px 0 0">${esc(why)}</p>`:""}${wx.flat!=null?`<p style="margin:6px 0 0">${esc(grT("wx_flat",{a:fmt(wx.flat,1)}))}</p>`:""}
+      ${stale}${why?`<p style="margin:6px 0 0">${esc(why)}</p>`:""}${wx.flat!=null?`<p style="margin:6px 0 0">${esc(grT("wx_flat",{a:fmt(wx.flat,1)}))}</p>`:""}
       <p style="margin:6px 0 0;color:${c.dim};font-size:13px">${esc(on===false&&!wx.n?grT("wx_off"):grT("wx_learn_how"))}</p>`;
     return; }
   // one buy-by date: the weather's dates only when the pellet card uses them too (stock.buy_by_src, the server decides)
@@ -567,7 +583,7 @@ function pwDraw(el,wx,stock,c,on){
   const young=stock&&stock.buy_by&&!useWx&&wx.n<21?grT("wx_young",{n:21}):"";
   const big=fc.length?grT(wx.early?"wx_next_r":"wx_next",{a:fmt(wx.fc_kg,0),n:wx.fc_n||fc.length}):grT("wx_at0",{a:fmt(wx.at0,1),t:wx.ref_c||0});
   el.innerHTML=`${head}<div id="wxTop" style="margin-top:12px;padding:12px 14px;border-radius:14px;background:${c.accBg}"><div style="font-size:17px;font-weight:650;color:${c.acc}">${esc(big)}</div>${last||buy||young?`<div style="margin-top:4px;font-size:14px">${esc((last+" "+buy+" "+young).trim())}</div>`:""}</div>
-    <div style="display:flex;flex-wrap:wrap;gap:20px;margin-top:12px"><div id="wxSc" style="flex:1 1 300px;min-width:0"></div><div id="wxFc" style="flex:1 1 240px;min-width:0"></div></div>
+    ${stale}<div style="display:flex;flex-wrap:wrap;gap:20px;margin-top:12px"><div id="wxSc" style="flex:1 1 300px;min-width:0"></div><div id="wxFc" style="flex:1 1 240px;min-width:0"></div></div>
     <p style="margin:8px 0 0;color:${c.dim};font-size:13px">${esc(grT("wx_foot",{n:wx.n,b:fmt(wx.band,1)}))}</p>`;
   pwScatter(el.querySelector("#wxSc"),wx,c); pwWeek(el.querySelector("#wxFc"),wx,c);
 }

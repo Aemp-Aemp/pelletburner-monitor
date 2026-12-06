@@ -173,6 +173,75 @@ def median(vals):
     return v[n] if len(v) % 2 else (v[n - 1] + v[n]) / 2.0
 
 
+# ---------------------------------------------------------------------------- clock steps
+# The Pi has no clock battery: after a boot without internet its clock is behind, and it jumps when the time sync
+# comes. A duration measured with the wall clock across such a jump is wrong by the jump.
+CLOCK_STEP_S = 5                    # the wall clock moved this much more than the monotonic clock: a clock step
+MONO = time.monotonic               # tools/replay.py puts its own replay clock here
+
+
+def clock_mono():
+    """The monotonic clock (seconds; never jumps): for "how long since" checks."""
+    return MONO()
+
+
+def clock_offset():
+    """Wall clock minus the monotonic clock. It stays the same while the clock runs normally and changes by the
+    size of a clock step, so (offset now - offset then) is what to take off a wall-clock duration."""
+    return time.time() - MONO()
+
+
+def clock_step(off_then):
+    """Seconds the wall clock was stepped since clock_offset() gave `off_then` (0 for no step, or when unknown)."""
+    if off_then is None:
+        return 0.0
+    d = clock_offset() - off_then
+    return d if abs(d) > CLOCK_STEP_S else 0.0
+
+
+FORWARD_JUMP_S = 86400      # forward_rows: a row this far ahead of the last one is taken only when the next one agrees
+
+
+def forward_rows(rows, key=None):
+    """Saved rows in file order, without the rows that go back in time. After a power cut the Pi can boot with its
+    clock behind, so the first rows written after the boot can be older than the last rows before the cut; mixed
+    in by time they would make false state changes. Rows without a time are passed on unchanged.
+    One row more than a day ahead (a clock that was wrong for a moment) is left out and does not hold back the rows
+    after it; when the next row is that far ahead too, it is a real gap (the Pi was off) and goes on from there.
+    key(row) gives the time (default: row["epoch"] of a dict)."""
+    last = ahead = None
+    for r in rows:
+        e = key(r) if key else (r.get("epoch") if isinstance(r, dict) else None)
+        if isinstance(e, (int, float)) and not isinstance(e, bool):
+            if last is not None and e < last:
+                continue
+            if last is not None and e - last > FORWARD_JUMP_S and (ahead is None or e < ahead):
+                ahead = e                        # far ahead: wait for the next row to agree
+                continue
+            last, ahead = e, None
+        yield r
+
+
+# ---------------------------------------------------------------------------- the boiler's silo counter
+def silo_trusted(settings, kg):
+    """The boiler's silo kg as far as it can be trusted. After a power loss the board can restore an old snapshot
+    of its counters (the starts counter goes down, the silo kg jumps). Until the owner sets the silo on the boiler
+    again (burner_features.CounterWatch), the jump is taken off; None when its size is not known.
+    settings = Settings or the plain settings dict."""
+    if kg is None:
+        return None
+    try:
+        bad = (settings.get("counters") or {}).get("silo_bad") if settings else None
+    except Exception:
+        bad = None
+    if not bad:
+        return kg
+    off = bad.get("off") if isinstance(bad, dict) else None
+    if not isinstance(off, (int, float)):
+        return None
+    return max(0.0, kg - off)
+
+
 # ---------------------------------------------------------------------------- data files
 def parse_jsonl_records(line):
     """The records (dicts) in one .jsonl line. After a power cut a line can start with a run of NUL bytes, or hold
