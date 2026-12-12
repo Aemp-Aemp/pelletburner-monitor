@@ -66,6 +66,8 @@ on your phone or PC:
 - pellets left at home, ash bin fill level, burner health compared with its own normal
 - history charts (short burns under 30 min show as the light part of "Starts per day"), lighting times per start
   and per pellet batch, outside temperature (optional)
+- **Long term** (History): pellets this year against last season, the house against the winter (degree days),
+  and the burner's year; one small row per day is kept for ever. Years before the monitor can be typed in.
 - **Share my burner** (on History): one picture with your burner's numbers to post in a group. It holds no
   place, names or pellet brand, and nothing is uploaded: the picture is saved on your phone or PC.
   **Picture for service** next to it makes a tall picture for troubleshooting help: settings against factory,
@@ -73,7 +75,9 @@ on your phone or PC:
   The first time, it asks for three numbers the boiler does not send (software version, MIN YDELSE, fan rpm at 100 %);
   they are kept on the monitor (change them in Settings → My boiler) and never sent to the boiler. Skip is fine.
 
-It runs offline. Only the optional outside temperature uses the internet (Open-Meteo, no account).
+It runs offline. Only the optional outside temperature uses the internet (Open-Meteo, no account). With it on,
+the monitor also asks Open-Meteo's archive once for about 10 years of daily temperatures at the same rounded place
+(for the normal winter on History → Long term; again at most once a year).
 Weather and place search: Open-Meteo.com (CC BY 4.0); place names from GeoNames.
 
 > **📘 The full guide:** [`docs/guide.html`](docs/guide.html) — setup, alarms and troubleshooting, how the
@@ -108,6 +112,10 @@ Weather and place search: Open-Meteo.com (CC BY 4.0); place names from GeoNames.
 | Burner health (History), one row open | Software update (Settings → About this monitor) |
 |---|---|
 | ![Burner health with Time to flame open](docs/images/burner-health.jpg) | ![The update card](docs/images/update-card.jpg) |
+
+| Long term (History), made-up data |
+|---|
+| ![The three Long term cards](docs/images/long-term.jpg) |
 
 ## What you need
 
@@ -462,6 +470,7 @@ suite. About 10 minutes, nothing leaves the PC. `--quick` skips the test suite.
 | `burner_notify.py` | Phone alerts (ntfy) and their certificates |
 | `burner_phone.py` | Start/stop from the phone (ntfy): PIN and one-time code |
 | `burner_graph.py` | Today's graph as a small picture for the phone alerts |
+| `burner_longterm.py` | Long term: one small row per day kept for ever, the normal winter, the Long term cards' data |
 | `burner_common.py` | Shared tables (state and alarm names) and small helpers |
 | `burner_sniff.py` | Frame decoder (listen-only tool) |
 | `scada/home.html` | The main page |

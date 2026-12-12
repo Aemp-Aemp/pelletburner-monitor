@@ -146,7 +146,12 @@ through `/api/settings`. Changes in Settings are saved at once.
 - **Backups:** everything is in `~/pelletburner-monitor/data/` on the Pi: `settings.json` (+ `.bak`),
   history `hist-*`, `raw-*`, `events-*`, `ignitions.jsonl`, `pi-health-*`, `responder.log`, alert state and
   certificates. Copy it: `scp -r <user>@pelletpi.local:pelletburner-monitor/data ./burner-data`.
-  History is kept 30 days by default (`BURNER_KEEP_DAYS`). Updates keep `data/`.
+  History is kept 30 days by default (`BURNER_KEEP_DAYS`). Updates keep `data/`. `longterm.jsonl` (one small row
+  per day: kg, starts, burning hours, minutes to flame, outside temperature) is kept for ever; the History → Long
+  term cards and `/api/longterm` use it. Degree days = 17 °C minus the day's mean; a season runs 1 July to 30 June.
+  With the outside temperature on, the monitor asks Open-Meteo's archive once (at most once a year) for ~10 years
+  of daily temperatures at the same rounded place, for the normal winter (`wx_normal.json`). Pellets of years before
+  the monitor: Settings → Pellets & ash → Pellets bought in earlier years (spread over the days, marked estimated).
 - **Cleaning:** a stopped boiler still runs the fan at about 25 %. Before cleaning the burner or the fan, switch
   the boiler off at the mains (unplug it or use the wall switch). After cleaning, power on and press "I cleaned
   the burner" on the page (History).
@@ -199,6 +204,7 @@ the settings and the last starts. Remove the phone alert topic and Wi-Fi name be
 | `burner_responder.py` | Module port link, web server and `/api/*`, `/status.json` |
 | `burner_features.py` | Settings (`DEFAULTS`, `data/settings.json`), heating plan, pellets, ash, health, weather |
 | `burner_ext.py` | History files, MQTT / Home Assistant, `MONITOR_VERSION` |
+| `burner_longterm.py` | Long term: one row per day kept for ever (`data/longterm.jsonl`), the normal winter (`data/wx_normal.json`), `/api/longterm` |
 | `burner_notify.py` / `burner_phone.py` | Phone alerts / phone start-stop with PIN |
 | `burner_graph.py` | Today's graph as a PNG for the `status` answer (Pillow) |
 | `burner_common.py` | State and alarm names, shared helpers |

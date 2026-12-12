@@ -207,7 +207,9 @@ DEFAULTS = {
     # batches: [{"name": "...", "since": epoch}] - the last one is in use.
     # stock: pellets at home (store + silo), {"kg": counted/known amount, "at": epoch}; what burned since "at" is
     # subtracted. reserve_kg: "buy before" is the day the stock reaches this.
-    "pellets": {"batches": [], "stock": None, "reserve_kg": 150, "corrections": []},
+    # earlier: "Pellets bought in earlier years", {"<year the season starts>": kg} (burner_longterm spreads them over
+    # the days before the monitor; for the season the monitor began in, only the part before it)
+    "pellets": {"batches": [], "stock": None, "reserve_kg": 150, "corrections": [], "earlier": {}},
     "ash": {"emptied_at": None, "ash_pct": 0.7, "bin_kg": 0, "learn": []},
     "ignitions": {"since": 0},
     # cleaned_at = the burner (pot) and ash were last cleaned: time to flame and failed starts learn again from it.
@@ -272,6 +274,7 @@ DEFAULTS = {
 }
 VVB_SOURCES = ("mqtt", "http", "onewire")
 STOCK_MAX = 30000                                    # kg; a sanity limit for "pellets at home"
+EARLIER_MAX = 10                                     # "Pellets bought in earlier years": this many seasons back
 AUTO_RESET_NEVER = set(ALARM_NEVER_AUTO_RESET)   # overheat, burn-back/thermo, sensors, fuse, calibration, IO
 MAX_WINDOWS = 24
 
@@ -389,6 +392,11 @@ class Settings:
                     self.data["pellets"]["stock"] = {"kg": k, "at": a}
             if isinstance(pl, dict) and _int(pl.get("reserve_kg")) is not None and 0 <= _int(pl["reserve_kg"]) <= 2000:
                 self.data["pellets"]["reserve_kg"] = _int(pl["reserve_kg"])
+            if isinstance(pl, dict) and isinstance(pl.get("earlier"), dict):     # no season range here: kept as typed
+                self.data["pellets"]["earlier"] = {str(y): round(v) for y, v in
+                                                   ((_int(k), _f(x)) for k, x in list(pl["earlier"].items())[-20:])
+                                                   if y is not None and 2000 <= y <= 2100 and v is not None
+                                                   and 0 < v <= STOCK_MAX}
             st = obj.get("auto_reset_stats")
             if isinstance(st, dict):
                 d = self.data["auto_reset_stats"]
@@ -714,6 +722,24 @@ class Settings:
                     if v is None or not 0 <= v <= 2000:
                         return False, "reserve must be 0..2000 kg"
                     d["reserve_kg"] = v
+                if "earlier" in s:                       # pellets bought in earlier years: {"2024": 3500, "2023": null}
+                    e = s["earlier"]
+                    if not isinstance(e, dict) or len(e) > EARLIER_MAX + 1:
+                        return False, "earlier must be an object of seasons"
+                    t_ = datetime.date.today()
+                    cur = t_.year if t_.month >= 7 else t_.year - 1
+                    d.setdefault("earlier", {})
+                    for k, x in e.items():
+                        y = _int(k) if re.fullmatch(r"\d{4}", str(k)) else None
+                        if y is not None and x in (None, ""):       # removing one is always fine (also an old one)
+                            d["earlier"].pop(str(y), None)
+                            continue
+                        if y is None or not cur - EARLIER_MAX <= y <= cur:
+                            return False, f"a season is the year it starts, {cur - EARLIER_MAX}..{cur}"
+                        v = _f(x)
+                        if v is None or v != v or not 1 <= v <= STOCK_MAX:
+                            return False, f"pellets in a season must be 1..{STOCK_MAX} kg"
+                        d["earlier"][str(y)] = round(v)
             if "warm" in patch:
                 s, d = patch["warm"], new["warm"]
                 for k in ("enabled", "use_board"):

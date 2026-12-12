@@ -26,6 +26,7 @@
   --grid:#EFE7DC; --axis:#DDD2C3; --tgt:#B9A995;
   --bPause:#F3EBDF; --bWait:#E9ECEE; --bStart:#FDE3D2; --bStop:#FBE0DA; --bRescue:#FCEBD3; --planKeep:#F9DFC2; --planStart:#E6DDF3; --planText:#9A5B1E;
   --normal:#DFEFE4; --flameFill:#FCE3CF; --fanLine:#7D8A92;
+  --rest2:#CFC8BF; --cold:#2F78B7; --coldSoft:#D6E6F3; --coldText:#1F5F97;
   --shadow:0 1px 2px rgba(70,45,20,.05),0 10px 30px rgba(70,45,20,.07);
   --tabOn:#FFFFFF; --langOn:#2B2420; --langOnText:#FFFFFF; --btnPri:#2B2420; --btnPriText:#FFFFFF;
   --scrim:rgba(43,36,32,.35); --tryBg:#FFF6EC; --tryLine:#EBC9A4; --barBg:rgba(251,247,241,.94);
@@ -43,6 +44,7 @@
     --grid:#342B25; --axis:#4A3E36; --tgt:#8A7D70;
     --bPause:#3A3029; --bWait:#2C3033; --bStart:#4A2E1E; --bStop:#48251F; --bRescue:#45331A; --planKeep:#4A321F; --planStart:#352C45; --planText:#F0B97A;
     --normal:#22392A; --flameFill:#4A2E1E; --fanLine:#9AA7AF;
+    --rest2:#5A524B; --cold:#5B9FD6; --coldSoft:#1E3345; --coldText:#8CBDE6;
     --shadow:0 1px 2px rgba(0,0,0,.35),0 10px 30px rgba(0,0,0,.25);
     --tabOn:#3A302A; --langOn:#F2E8DC; --langOnText:#1D1815; --btnPri:#F2E8DC; --btnPriText:#1D1815;
     --scrim:rgba(0,0,0,.55); --tryBg:#2E2620; --tryLine:#5A4532; --barBg:rgba(29,24,21,.94);
@@ -58,6 +60,7 @@
   --grid:#342B25; --axis:#4A3E36; --tgt:#8A7D70;
   --bPause:#3A3029; --bWait:#2C3033; --bStart:#4A2E1E; --bStop:#48251F; --bRescue:#45331A; --planKeep:#4A321F; --planStart:#352C45; --planText:#F0B97A;
   --normal:#22392A; --flameFill:#4A2E1E; --fanLine:#9AA7AF;
+  --rest2:#5A524B; --cold:#5B9FD6; --coldSoft:#1E3345; --coldText:#8CBDE6;
   --shadow:0 1px 2px rgba(0,0,0,.35),0 10px 30px rgba(0,0,0,.25);
   --tabOn:#3A302A; --langOn:#F2E8DC; --langOnText:#1D1815; --btnPri:#F2E8DC; --btnPriText:#1D1815;
   --scrim:rgba(0,0,0,.55); --tryBg:#2E2620; --tryLine:#5A4532; --barBg:rgba(29,24,21,.94);
@@ -384,6 +387,35 @@ html.fx-hid .fire *{animation-play-state:paused!important}
 .pp{display:grid;gap:12px;margin-top:12px}.pp>div>div{display:flex;justify-content:space-between;gap:10px;font-size:14px}.pp span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pp b{font-weight:600;white-space:nowrap}.pp i{display:block;height:10px;margin-top:5px;border-radius:5px;background:var(--grid)}.pp u{display:block;height:100%;border-radius:5px;background:#C99A5B;min-width:3px}
 @media (max-width:760px){.po.two{grid-template-columns:1fr;gap:22px}.po.two>.po-part+.po-part{border-top:1px solid var(--grid);padding-top:18px}}
+
+/* long term (History): the three cards' own pieces - a switch, a headline, a short list of numbers, a tip */
+.lt-head{font-size:18px;font-weight:650;line-height:1.3;margin-top:6px;text-wrap:balance}
+.lt-note{font-size:13px;color:var(--ink2);margin-top:4px}
+.lt-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:12px}
+.lt-seg{display:inline-flex;flex-wrap:wrap;background:var(--sand);border-radius:999px;padding:3px;gap:2px}
+.lt-seg button{border:0;background:none;padding:5px 12px;border-radius:999px;font-size:13px;color:var(--ink2)}
+.lt-seg button[aria-pressed="true"]{background:var(--tabOn);color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(60,40,20,.12)}
+.lt-btn{border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:5px 12px;border-radius:999px;font-size:13px}
+.lt-seg button:focus-visible,.lt-btn:focus-visible,.lt-chart [tabindex]:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+.lt-chart [tabindex]:focus{outline:none}
+.lt-leg{margin-top:10px}
+.lt-leg i{flex:none}
+.lt-chart{display:block;max-width:100%;overflow:visible;margin-top:6px}
+.lt-tip{position:fixed;display:none;z-index:55;pointer-events:none;background:var(--ink);color:var(--card);border-radius:10px;padding:7px 10px;font-size:12.5px;line-height:1.4;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.lt-pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.lt-pill.cold{background:var(--coldSoft);color:var(--coldText)}.lt-pill.warm{background:var(--amberSoft);color:var(--amberText)}
+.lt-pill.good{background:var(--okSoft);color:var(--ok)}.lt-pill.flat{background:var(--sand);color:var(--ink2)}
+.lt-list{list-style:none;margin:14px 0 0;padding:0;font-size:14px}
+.lt-list.lt-list-2{columns:2 300px;column-gap:32px}
+.lt-list li{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;padding:9px 0;border-top:1px solid var(--grid);break-inside:avoid}
+.lt-list .k{color:var(--ink2);min-width:0;flex:1 1 150px}
+.lt-list .k small{display:block;font-size:12.5px;color:var(--ink3);line-height:1.35;margin-top:1px}
+.lt-list .v{color:var(--ink);font-weight:600;text-align:right;margin-left:auto}
+.lt-list .v .lt-pill{margin-left:4px;vertical-align:1px}
+.lt-split{display:grid;grid-template-columns:minmax(0,3fr) minmax(260px,2fr);gap:8px 28px;align-items:start;margin-top:4px}
+.lt-empty{margin-top:12px;padding:16px 18px;border-radius:14px;background:var(--sand);color:var(--ink2);font-size:14px;line-height:1.45}
+@media (max-width:760px){.lt-split{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.lt-head{font-size:17px}}
 
 /* sheets & dialogs */
 .scrim{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
@@ -1712,6 +1744,121 @@ Object.assign(I18N.da,{
   st_ab_ver:"Version", st_ab_port:"Sidens port", st_port_in:"{p} (indeni: {i})", st_ab_remote:"Start og stop fra siden", st_ab_remote_off:"fra (kun visning)", st_ab_keep:"Historik gemmes", st_ab_days:"{d} dage",
   st_ab_serial:"Kabel til kedlen", st_ab_serial_auto:"fundet automatisk", st_ab_serial_fixed:"fast navn i .env", st_ab_log:"Logfil, højst", st_ab_mb:"{n} MB", st_guide:"Åbn guiden",
   nt_phone:"Din telefon", nt_tell:"Giv mig besked om", nt_g_problems:"Problemer", nt_g_reminders:"Påmindelser", nt_g_activity:"Aktivitet", nt_own:"Egen server og certifikater"});
+// Long term (History) and "Pellets bought in earlier years" (Settings → Pellets & ash)
+Object.assign(I18N.en,{
+  lt_sec:"Long term", lt_sec_s:"One small row a day, kept for ever · kg only", lt_err:"This card could not be drawn.", lt_about:"about {v}",
+  lt_p_h:"Pellets this year", lt_p_sub:"Per month against last season, or added up from 1 July", lt_month:"Per month", lt_total:"Added up",
+  lt_less:"{p} % less than last season so far", lt_more:"{p} % more than last season so far", lt_same:"About the same as last season so far",
+  lt_since:"{kg} since {d}", lt_jul1:"1 July", lt_none:"No pellets counted yet this season", lt_none_yet:"Nothing to add up yet: the first day of this season is not over.",
+  lt_p_less:"{p} % less", lt_p_more:"{p} % more", lt_p_same:"about the same",
+  lt_w_cold:"{p} % colder than normal", lt_w_mild:"{p} % milder than normal", lt_w_cold_s:"{p} % colder", lt_w_mild_s:"{p} % milder",
+  lt_wp_cold:"colder", lt_wp_mild:"milder", lt_wp_norm:"about normal",
+  lt_nn_off:"Compared with a normal winter once the outside temperature is on (Settings).", lt_nn_wait:"The normal winter is not fetched yet: it needs internet once.", lt_nn_short:"needs the normal winter",
+  lt_mo_sofar:"{m} so far", lt_mo_sofar_s:"{a} to {b}; the same days last year: {kg}", lt_mo_sofar_s0:"{a} to {b}",
+  lt_season:"This season so far", lt_season_s1:"since 1 July", lt_season_s0:"since {d}, the monitor’s first day this season", lt_season_last:"· last season, same days: {kg}",
+  lt_pace:"On pace for", lt_pace_s:"if the rest of the winter is normal", lt_pace_s0:"from {d} to 30 June, if the rest of the winter is normal",
+  lt_learning:"still learning the house: {n} of {need} heating days",
+  lt_last_tot:"Last season’s total", lt_estimated:"estimated", lt_part_est:"partly estimated", lt_days_n:"{n} days", lt_days_1:"1 day", lt_not_known:"not known", lt_est_p:"(estimated)",
+  lt_type_in:"Type the pellets of earlier years in", lt_type_link:"Settings → Pellets & ash",
+  lt_big:"Biggest month", lt_big_v:"{m}: {kg}", lt_big_s:"this season so far: {m}, {kg}", lt_big_s0:"this season so far", lt_big_s0p:"this season so far (not a whole month)",
+  lt_winter:"This winter so far", lt_winter_s:"the strip under the month bars shows each month",
+  lt_est:"Estimated", lt_est_s:"before the monitor: spread from the pellets bought", lt_est_even:"spread evenly: turn on the outside temperature to get the months right", lt_est_wait:"typed in; waits for the outside temperatures of those days",
+  lt_rest_mo:"rest of that month", lt_same_days:"same days last year",
+  lt_wx:"Weather:", lt_wx_cold:"colder than normal", lt_wx_mild:"milder", lt_wx_norm:"about normal", lt_wx_little:"summer, little heating", lt_wx_ax:"weather",
+  lt_p_aria:"Pellets per month, {a} against {b}", lt_so_far:"so far",
+  lt_tip_notyet:"Not started yet", lt_tip_none:"No data", lt_tip_same:"the same {n} of {y}", lt_tip_all:"{kg} all of {m}",
+  lt_wx_tip:"Weather: {w} ({a} degree days, normal {b})", lt_wx_tip_little:"Weather: summer, little heating", lt_tip_click:"Click to see the days", lt_show_days:"show the days",
+  lt_all_months:"← All months", lt_mo_before:"Month before", lt_mo_next:"Next month",
+  lt_d_same:"about the same as", lt_d_less:"{p} % less than", lt_d_more:"{p} % more than",
+  lt_d_head_p:"{m} so far: {kg} in {n}", lt_d_head:"{m}: {kg}", lt_d_vs:", {c} {m}", lt_d_vs_same:", {c} the same days of {m}",
+  lt_d_aria:"Pellets per day in {m}", lt_kg_day:"kg a day", lt_dd_n:"{n} degree days", lt_d_keys:"Days of the month, use the arrow keys",
+  lt_expected:"{s}, expected", lt_expected_s:"expected", lt_older:"older seasons",
+  lt_from_note:"Added up from {d}, the first day this season has. Every season counts from that day, so they compare fairly.",
+  lt_since_jul:"kg since 1 July", lt_since_d:"kg since {d}", lt_t_aria:"Pellets added up, one line per season", lt_t_keys:"Days of the season, use the arrow keys",
+  lt_h_h:"The house and the winter", lt_h_sub:"Pellets against the cold, so seasons compare fairly",
+  lt_h_same:"The same pellets for each degree of cold as last season", lt_h_fewer:"{p} % fewer pellets for each degree of cold", lt_h_more:"{p} % more pellets for each degree of cold",
+  lt_h_rate:"{r} kg of pellets for each degree day", lt_h_learn:"Still learning the house: {n} of {need} heating days",
+  lt_dd_what:"A degree day is one day 1 °C below 17 °C outside: a day at 7 °C counts 10.",
+  lt_h_week:"{s}, a week", lt_h_line:"{s}: {r} kg per degree day",
+  lt_h_winter_s:"{a} to {b}: {dd} degree days, normal {nd}", lt_h_winter_y:"Winter {s}", lt_h_ranked:"earlier winters, coldest first",
+  lt_h_rate_k:"Pellets per degree day", lt_h_rate_s:"last season {r} kg; the slope of the line", lt_h_rate_s0:"the slope of the line",
+  lt_h_hot:"Hot water and standby", lt_h_hot_v:"about {kg} kg a day", lt_h_hot_s:"where the line starts: used even with no cold",
+  lt_h_normal:"In a normal winter", lt_h_normal_s:"last season’s house: {a}; hot water is about {b} of it", lt_h_normal_s0:"hot water is about {b} of it",
+  lt_h_noweeks:"A dot comes with each whole week (Monday to Sunday) recorded in full, with heating. None yet.",
+  lt_h_aria:"Kilos against degree days, one dot per week", lt_h_ax_x:"degree days in the week →", lt_h_ax_y:"kg in the week", lt_h_keys:"Weeks, use the arrow keys",
+  lt_h_tip_wk:"week of {d}, {s}", lt_h_above:"{kg} kg above its season’s line", lt_h_below:"{kg} kg below its season’s line",
+  lt_b_h:"The burner’s year", lt_b_sub:"Per month since the monitor began, with the cleanings",
+  lt_b_starts:"Starts", lt_b_hours:"Burning hours", lt_b_flame:"Minutes to flame",
+  lt_b_none:"No days recorded yet", lt_b_none_s:"The first row comes when the monitor’s first whole day is over.",
+  lt_b_head:"Lighting: {a} min now, {b} min before the cleaning", lt_b_head0:"Lighting takes {a} min now", lt_b_head_st:"{n} starts since {d}",
+  lt_b_since:"since {d}", lt_b_this:"this season {v}", lt_b_per:"Hours per start", lt_b_per_s:"this season {a} h, last season {b} h", lt_b_per_s0:"burning hours ÷ starts",
+  lt_b_fl_now:"Minutes to flame now", lt_b_fl_same:"same as after the cleaning", lt_b_fl_s:"median of the last 7 days; right after the last cleaning: {a} min", lt_b_fl_s0:"median of the last 7 days",
+  lt_b_clean:"Last cleaning", lt_b_clean_v:"{d}, {n} days ago", lt_b_clean_v1:"{d}, 1 day ago", lt_b_clean_s:"cleanings since {d}: {n}",
+  lt_b_clean_none:"none marked yet", lt_b_clean_none_s:"after a clean, press “I cleaned the burner” on the Pellets & ash tab",
+  lt_b_med:"median of a month, {s}", lt_b_med_old:"median of a month, earlier", lt_b_day:"one day", lt_b_cleaning:"cleaning", lt_b_earlier:"earlier",
+  lt_b_fl_none:"No lighting with a measured time to flame yet.",
+  lt_b_aria_fl:"Minutes to flame per day and the median of each month", lt_b_aria_st:"Starts per month", lt_b_aria_h:"Burning hours per month",
+  lt_b_ax_fl:"minutes to flame", lt_b_ax_st:"starts per month", lt_b_ax_h:"hours per month", lt_b_keys:"Months, use the arrow keys",
+  lt_b_t_st:"starts", lt_b_t_h:"hours burning", lt_b_t_fl:"min to flame (median)", lt_b_t_clean:"cleaned {d}",
+  lt_f_h:"Pellets bought in earlier years", lt_f_s:"Per heating season (1 July to 30 June), in kg. History → Long term spreads them over the days by the weather and marks them as estimated. With the outside temperature off they are spread evenly; turning it on makes the months right.",
+  lt_f_cur:"Only the part before the monitor began ({d}).", lt_f_more:"Older seasons", lt_f_err:"Type a whole number from 1 to 30000, or leave it empty."});
+Object.assign(I18N.da,{
+  lt_sec:"Over tid", lt_sec_s:"Én lille række om dagen, gemt for altid · kun kg", lt_err:"Kortet kunne ikke tegnes.", lt_about:"ca. {v}",
+  lt_p_h:"Piller i år", lt_p_sub:"Pr. måned sammenlignet med sidste sæson, eller lagt sammen fra 1. juli", lt_month:"Pr. måned", lt_total:"Lagt sammen",
+  lt_less:"{p} % mindre end sidste sæson indtil nu", lt_more:"{p} % mere end sidste sæson indtil nu", lt_same:"Omtrent som sidste sæson indtil nu",
+  lt_since:"{kg} siden {d}", lt_jul1:"1. juli", lt_none:"Ingen piller talt endnu i denne sæson", lt_none_yet:"Intet at lægge sammen endnu: sæsonens første dag er ikke slut.",
+  lt_p_less:"{p} % mindre", lt_p_more:"{p} % mere", lt_p_same:"omtrent det samme",
+  lt_w_cold:"{p} % koldere end normalt", lt_w_mild:"{p} % mildere end normalt", lt_w_cold_s:"{p} % koldere", lt_w_mild_s:"{p} % mildere",
+  lt_wp_cold:"koldere", lt_wp_mild:"mildere", lt_wp_norm:"omtrent normal",
+  lt_nn_off:"Sammenlignes med en normal vinter, når udetemperaturen er slået til (Indstillinger).", lt_nn_wait:"Den normale vinter er ikke hentet endnu: det kræver internet én gang.", lt_nn_short:"kræver den normale vinter",
+  lt_mo_sofar:"{m} indtil nu", lt_mo_sofar_s:"{a} til {b}; de samme dage sidste år: {kg}", lt_mo_sofar_s0:"{a} til {b}",
+  lt_season:"Denne sæson indtil nu", lt_season_s1:"siden 1. juli", lt_season_s0:"siden {d}, monitorens første dag i denne sæson", lt_season_last:"· sidste sæson, samme dage: {kg}",
+  lt_pace:"Sæsonen ender på", lt_pace_s:"hvis resten af vinteren er normal", lt_pace_s0:"fra {d} til 30. juni, hvis resten af vinteren er normal",
+  lt_learning:"lærer stadig huset at kende: {n} af {need} fyringsdage",
+  lt_last_tot:"Sidste sæson i alt", lt_estimated:"anslået", lt_part_est:"delvis anslået", lt_days_n:"{n} dage", lt_days_1:"1 dag", lt_not_known:"ukendt", lt_est_p:"(anslået)",
+  lt_type_in:"Skriv piller fra tidligere år ind under", lt_type_link:"Indstillinger → Piller & aske",
+  lt_big:"Største måned", lt_big_v:"{m}: {kg}", lt_big_s:"denne sæson indtil nu: {m}, {kg}", lt_big_s0:"denne sæson indtil nu", lt_big_s0p:"denne sæson indtil nu (ikke en hel måned)",
+  lt_winter:"Vinteren indtil nu", lt_winter_s:"stregen under månedssøjlerne viser hver måned",
+  lt_est:"Anslået", lt_est_s:"før monitoren: fordelt ud fra de købte piller", lt_est_even:"fordelt jævnt: slå udetemperaturen til, så månederne bliver rigtige", lt_est_wait:"skrevet ind; venter på udetemperaturerne for de dage",
+  lt_rest_mo:"resten af måneden", lt_same_days:"samme dage sidste år",
+  lt_wx:"Vejret:", lt_wx_cold:"koldere end normalt", lt_wx_mild:"mildere", lt_wx_norm:"omtrent normalt", lt_wx_little:"sommer, kun lidt fyring", lt_wx_ax:"vejr",
+  lt_p_aria:"Piller pr. måned, {a} mod {b}", lt_so_far:"indtil nu",
+  lt_tip_notyet:"Ikke begyndt endnu", lt_tip_none:"Ingen data", lt_tip_same:"de samme {n} i {y}", lt_tip_all:"{kg} i hele {m}",
+  lt_wx_tip:"Vejret: {w} ({a} graddage, normalt {b})", lt_wx_tip_little:"Vejret: sommer, kun lidt fyring", lt_tip_click:"Klik for at se dagene", lt_show_days:"vis dagene",
+  lt_all_months:"← Alle måneder", lt_mo_before:"Måneden før", lt_mo_next:"Næste måned",
+  lt_d_same:"omtrent det samme som", lt_d_less:"{p} % mindre end", lt_d_more:"{p} % mere end",
+  lt_d_head_p:"{m} indtil nu: {kg} på {n}", lt_d_head:"{m}: {kg}", lt_d_vs:", {c} {m}", lt_d_vs_same:", {c} de samme dage i {m}",
+  lt_d_aria:"Piller pr. dag i {m}", lt_kg_day:"kg om dagen", lt_dd_n:"{n} graddage", lt_d_keys:"Månedens dage, brug piletasterne",
+  lt_expected:"{s}, forventet", lt_expected_s:"forventet", lt_older:"ældre sæsoner",
+  lt_from_note:"Lagt sammen fra {d}, den første dag denne sæson har. Hver sæson tælles fra den dag, så de kan sammenlignes retfærdigt.",
+  lt_since_jul:"kg siden 1. juli", lt_since_d:"kg siden {d}", lt_t_aria:"Piller lagt sammen, én linje pr. sæson", lt_t_keys:"Sæsonens dage, brug piletasterne",
+  lt_h_h:"Huset og vinteren", lt_h_sub:"Piller i forhold til kulden, så sæsoner kan sammenlignes retfærdigt",
+  lt_h_same:"Samme mængde piller pr. grad kulde som sidste sæson", lt_h_fewer:"{p} % færre piller pr. grad kulde", lt_h_more:"{p} % flere piller pr. grad kulde",
+  lt_h_rate:"{r} kg piller pr. graddag", lt_h_learn:"Lærer stadig huset at kende: {n} af {need} fyringsdage",
+  lt_dd_what:"En graddag er én dag 1 °C under 17 °C ude: en dag på 7 °C tæller 10.",
+  lt_h_week:"{s}, en uge", lt_h_line:"{s}: {r} kg pr. graddag",
+  lt_h_winter_s:"{a} til {b}: {dd} graddage, normalt {nd}", lt_h_winter_y:"Vinteren {s}", lt_h_ranked:"tidligere vintre, koldeste først",
+  lt_h_rate_k:"Piller pr. graddag", lt_h_rate_s:"sidste sæson {r} kg; linjens hældning", lt_h_rate_s0:"linjens hældning",
+  lt_h_hot:"Varmt vand og standby", lt_h_hot_v:"ca. {kg} kg om dagen", lt_h_hot_s:"hvor linjen starter: bruges også uden kulde",
+  lt_h_normal:"I en normal vinter", lt_h_normal_s:"sidste sæsons hus: {a}; varmt vand er ca. {b} af det", lt_h_normal_s0:"varmt vand er ca. {b} af det",
+  lt_h_noweeks:"Der kommer en prik for hver hel uge (mandag til søndag), der er målt hele vejen, med fyring. Ingen endnu.",
+  lt_h_aria:"Kilo mod graddage, én prik pr. uge", lt_h_ax_x:"graddage i ugen →", lt_h_ax_y:"kg i ugen", lt_h_keys:"Uger, brug piletasterne",
+  lt_h_tip_wk:"ugen fra {d}, {s}", lt_h_above:"{kg} kg over sæsonens linje", lt_h_below:"{kg} kg under sæsonens linje",
+  lt_b_h:"Brænderens år", lt_b_sub:"Pr. måned siden monitoren begyndte, med rensningerne",
+  lt_b_starts:"Starter", lt_b_hours:"Fyringstimer", lt_b_flame:"Minutter til flamme",
+  lt_b_none:"Ingen dage målt endnu", lt_b_none_s:"Den første række kommer, når monitorens første hele dag er slut.",
+  lt_b_head:"Optænding: {a} min nu, {b} min før rensningen", lt_b_head0:"Optænding tager {a} min nu", lt_b_head_st:"{n} starter siden {d}",
+  lt_b_since:"siden {d}", lt_b_this:"denne sæson {v}", lt_b_per:"Timer pr. start", lt_b_per_s:"denne sæson {a} t, sidste sæson {b} t", lt_b_per_s0:"fyringstimer ÷ starter",
+  lt_b_fl_now:"Minutter til flamme nu", lt_b_fl_same:"som efter rensningen", lt_b_fl_s:"median af de sidste 7 dage; lige efter sidste rensning: {a} min", lt_b_fl_s0:"median af de sidste 7 dage",
+  lt_b_clean:"Sidste rensning", lt_b_clean_v:"{d}, for {n} dage siden", lt_b_clean_v1:"{d}, for 1 dag siden", lt_b_clean_s:"rensninger siden {d}: {n}",
+  lt_b_clean_none:"ingen markeret endnu", lt_b_clean_none_s:"tryk “Jeg har renset brænderen” på fanen Piller & aske efter en rensning",
+  lt_b_med:"månedens median, {s}", lt_b_med_old:"månedens median, tidligere", lt_b_day:"én dag", lt_b_cleaning:"rensning", lt_b_earlier:"tidligere",
+  lt_b_fl_none:"Ingen optænding med målt tid til flamme endnu.",
+  lt_b_aria_fl:"Minutter til flamme pr. dag og hver måneds median", lt_b_aria_st:"Starter pr. måned", lt_b_aria_h:"Fyringstimer pr. måned",
+  lt_b_ax_fl:"minutter til flamme", lt_b_ax_st:"starter pr. måned", lt_b_ax_h:"timer pr. måned", lt_b_keys:"Måneder, brug piletasterne",
+  lt_b_t_st:"starter", lt_b_t_h:"fyringstimer", lt_b_t_fl:"min til flamme (median)", lt_b_t_clean:"renset {d}",
+  lt_f_h:"Piller købt tidligere år", lt_f_s:"Pr. fyringssæson (1. juli til 30. juni), i kg. Historik → Over tid fordeler dem på dagene efter vejret og markerer dem som anslået. Med udetemperaturen slået fra fordeles de jævnt; slås den til, bliver månederne rigtige.",
+  lt_f_cur:"Kun delen før monitoren begyndte ({d}).", lt_f_more:"Ældre sæsoner", lt_f_err:"Skriv et helt tal fra 1 til 30000, eller lad feltet stå tomt."});
 // the boiler's own alarm names in each language (same as the classic page)
 const ALARM_NAMES=TABLES.alarm_names;
 const SAFE_ALARMS=[4,5,6];                                  // nothing dangerous; reset allowed
@@ -2994,7 +3141,7 @@ function stPaneHTML(g){
     <div class="card">${fRow("setup.boiler_kw",{val:fGet("setup.boiler_kw")||bk,help:bk?t("su_size_board",{k:bk}):t("su_size_w")})}${fRow("controller_info.sw")}
       ${fRow("controller_info.min_pct")}${fRow("controller_info.fan100_rpm")}</div>`; }
   else if(g==="pellets") h=`<div class="card">${fRow("setup.store_kg")}${fRow("pellets.reserve_kg")}${fRow("ash.bin_kg")}
-      <div class="f-row"><a class="link" href="#pellets">${esc(t("st_pel_link"))}</a></div></div>`;
+      <div class="f-row"><a class="link" href="#pellets">${esc(t("st_pel_link"))}</a></div></div>${ltEarlyHTML()}`;
   else if(g==="alerts") h=!NT?wait:NT.available===false?`<div class="card"><p class="note">${esc(t("st_na"))}</p></div>`:ntCardHTML();
   else if(g==="weather"){ h=wxCardHTML(true); auto=false; }
   else if(g==="ha"){ const m=ABOUT&&ABOUT.mqtt; auto=false;
@@ -3637,14 +3784,504 @@ function renderHistory(){
     ${lastStartHTML()}
     <div class="card" style="margin-top:20px"><div class="cardh"><span class="lbl h">${esc(t("fp_h"))}</span><span class="note">${esc(t("fp_sub"))}</span></div><div class="chart" id="cFP"></div></div>
     ${chg?`<div class="card" style="margin-top:20px"><div id="chHelp"></div></div>`:""}
-    <div class="card" style="margin-top:20px"><div class="cardh"><span class="lbl h">${esc(t("ev_h"))}</span></div>${eventsHTML(15)}</div>`;
+    <div class="card" style="margin-top:20px"><div class="cardh"><span class="lbl h">${esc(t("ev_h"))}</span></div>${eventsHTML(15)}</div>
+    ${ltSectionHTML()}`;
   if(chg) chDraw(document.getElementById("chHelp"),OPT.change,OPT.wx,GR_COL);
   chartFP(document.getElementById("cFP"));
   chartIgn(document.getElementById("cIgn"));
   renderBatches(document.getElementById("batchRow"), v);
   const sh=fa==null?[]:days;   // no finished day that burned: "No days recorded yet", not empty axes
   bars(document.getElementById("cSPD"), dayLabels(days), sh.map(d=>d.starts), "var(--ember)", "", null, sh.map(d=>d.short_burns||0), (n,k)=>t("spd_tip",{n,s:k}));
+  ltDraw();
 }
+
+// ============================================================ Long term (1.1.0): three cards at the end of History
+// READ ONLY, from api/longterm (burner_longterm.py): one small row per day kept for ever, the place's normal winter
+// (degree days: 17 °C minus the day's mean outside temperature) and the pellets typed in for the years before the
+// monitor (estimated days). kg only. A chart shows what is best seen; a short list under or beside it the rest.
+let LTD=null, LTX=null;                       // the last api/longterm answer; what the cards work out from it (ltPrep)
+const LT_ST={mode:"month", mi:null, bm:"starts"};      // the switches: per month / added up, the month opened, the burner view
+const LT_MS=[6,7,8,9,10,11,0,1,2,3,4,5];      // a season's months, July first
+const ltDay=s=>new Date(s+"T12:00:00");
+const ltAdd=(s,n)=>{ const d=ltDay(s); d.setDate(d.getDate()+n); return dayKey(d); };
+const ltBack=s=>s.slice(5)==="02-29"?null:(+s.slice(0,4)-1)+s.slice(4);   // the same date a year before (29 Feb has none)
+const ltMd=s=>Math.round((new Date(2000,+s.slice(5,7)-1,+s.slice(8,10))-new Date(2000,0,1))/864e5);     // 0..365, as the server
+const ltMon=(m,long)=>new Date(2001,m,15).toLocaleDateString(LOC(),{month:long?"long":"short"}).replace(/\.$/,"");
+const ltMonY=(y,m)=>sentenceCase(ltMon(m,true))+" "+y;
+const ltDm=s=>ltDay(s).toLocaleDateString(LOC(),{day:"numeric",month:"short"}).replace(/\.$/,"");
+const ltDmy=s=>ltDay(s).toLocaleDateString(LOC(),{day:"numeric",month:"short",year:"numeric"}).replace(/\.$/,"");
+const ltSn=y=>y+"/"+String((y+1)%100).padStart(2,"0");
+const ltKg=v=>nf(v,0)+" kg", ltKg10=v=>nf(Math.round(v/10)*10,0)+" kg";
+const ltPct=(a,b)=>b>0?(a-b)/b*100:null;
+const ltSum=(a,k)=>a.reduce((s,r)=>s+(r[k]||0),0);
+const ltHas=r=>!!r&&r.kg!=null;
+
+// ---- the numbers all three cards share, worked out once per answer
+function ltPrep(J){
+  const cols=J.cols||[], N=J.normal&&J.normal.length===366?J.normal:null;
+  const rows=(J.days||[]).map(a=>{ const o={}; cols.forEach((c,i)=>o[c]=a[i]); o.y=+o.d.slice(0,4); o.m=+o.d.slice(5,7)-1; o.dom=+o.d.slice(8,10);
+    o.s=o.m>=6?o.y:o.y-1; o.nd=N&&o.dd!=null?N[ltMd(o.d)]:null; return o; });
+  const CUR=J.season, PREV=CUR-1, byD=new Map(rows.map(r=>[r.d,r])), today=J.today, yday=ltAdd(today,-1);
+  const sea=s=>(J.seasons||[]).find(x=>x.s===s)||null;
+  const cur=rows.filter(r=>r.s===CUR), prev=rows.filter(r=>r.s===PREV);
+  const fitOf=s=>{ const f=(sea(s)||{}).fit||{n:0}; return f.rate!=null?f:null; };
+  const FC=fitOf(CUR), FP=fitOf(PREV), F=FC||FP, fitN=((sea(CUR)||{}).fit||{n:0}).n;
+  // this season so far, and last season over the same days (when last season has at least 90 % of them)
+  const kgRows=cur.filter(ltHas), sofar=ltSum(kgRows,"kg"), c0=kgRows.length?kgRows[0].d:null;
+  let ls=0, cov=0, lsEst=false; kgRows.forEach(r=>{ const p=byD.get(ltBack(r.d)); if(ltHas(p)){ cov++; ls+=p.kg; lsEst=lsEst||!!p.e; } });
+  const lastSame=kgRows.length&&cov>=0.9*kgRows.length?ls:null;
+  // the rest of this season with a normal winter, on the house's line: the forecast and "on pace for"
+  const proj=[];
+  if(F&&N&&kgRows.length){ let a=sofar; for(let d=today, end=(CUR+1)+"-06-30"; d<=end; d=ltAdd(d,1)){ a+=F.base+F.rate*N[ltMd(d)]; proj.push(a); } }
+  const pace=proj.length?proj[proj.length-1]:null;
+  // how hard the weather was: degree days against the normal ones over the same days (100 = normal)
+  const winter=rs=>{ const w=rs.filter(r=>r.dd!=null&&r.nd!=null), dd=ltSum(w,"dd"), nd=ltSum(w,"nd"); return {dd, nd, n:w.length, idx:nd>0?100*dd/nd:null, from:w.length?w[0].d:null, to:w.length?w[w.length-1].d:null}; };
+  const est=(J.seasons||[]).filter(s=>s.e>0).map(s=>s.s);
+  return {J, rows, byD, CUR, PREV, cur, prev, today, yday, N, FC, FP, F, fitN, need:J.fit_need||14, sofar, c0, lastSame, lsEst, proj, pace,
+    winter, WNOW:winter(cur), sea, est, first:J.first, nstate:J.nstate};
+}
+const ltPillH=(cls,txt)=>`<span class="lt-pill ${cls}">${esc(txt)}</span>`;
+// a pill: "13 % less" / "about the same"; est = the other side is estimated (years before the monitor): it says so
+function ltUse(a,b,est){ const p=ltPct(a,b); if(p==null) return "";
+  return ltPillH(Math.abs(p)<1.5?"flat":p<0?"good":"flat",(Math.abs(p)<1.5?t("lt_p_same"):t(p<0?"lt_p_less":"lt_p_more",{p:nf(Math.abs(p),0)}))+(est?" "+t("lt_est_p"):"")); }
+function ltWord(idx){                         // a winter against normal, in words and a pill
+  // under 3 % it is "about normal" in the words too, and no pill to repeat it
+  const d=Math.round(idx-100), a=Math.abs(d), cls=a<3?"flat":d>0?"cold":"warm";
+  return {cls, short:a<3?t("lt_wp_norm"):t(d>0?"lt_w_cold_s":"lt_w_mild_s",{p:a}), txt:a<3?t("lt_wp_norm"):t(d>0?"lt_w_cold":"lt_w_mild",{p:a}),
+    pill:a<3?"":ltPillH(cls,t(d>0?"lt_wp_cold":"lt_wp_mild"))}; }
+// why there is no normal winter yet: the outside temperature is off, or it was not fetched yet (needs internet once)
+const ltNoNormal=X=>t(X.nstate==="off"?"lt_nn_off":"lt_nn_wait");
+const ltDays=n=>t(n===1?"lt_days_1":"lt_days_n",{n});      // "1 day" / "5 days"
+const ltList=(rows,two)=>`<ul class="lt-list${two?" lt-list-2":""}">${rows.map(r=>`<li${r.id?` id="${r.id}"`:""}><span class="k">${esc(r.k)}${r.s?`<small>${r.s.html?r.s.html:esc(r.s)}</small>`:""}</span><span class="v">${esc(r.v)}${r.p?" "+r.p:""}</span></li>`).join("")}</ul>`;
+
+// ---- drawing helpers (SVG made with the DOM, so the marks can answer the mouse and the keyboard)
+const ltS=(tag,a,parent)=>{ const e=document.createElementNS("http://www.w3.org/2000/svg",tag); for(const k in a||{}) e.setAttribute(k,a[k]); if(parent) parent.appendChild(e); return e; };
+const ltTx=(svg,x,y,s,a)=>{ const e=ltS("text",Object.assign({x,y,class:"ax"},a||{}),svg); e.textContent=s; return e; };
+const ltSvg=(w,h,label)=>ltS("svg",{viewBox:`0 0 ${w} ${h}`,width:w,height:h,class:"lt-chart",role:"img","aria-label":label||""});
+function ltTicks(max,n){ if(!(max>0)) max=1; const raw=max/n, mag=Math.pow(10,Math.floor(Math.log10(raw)));
+  const st=[1,2,2.5,5,10].map(x=>x*mag).find(x=>x>=raw*0.999), out=[]; for(let v=0;v<max+st*0.999;v+=st) out.push(Math.round(v*1000)/1000); return out; }
+const ltTick=v=>v>=10000?nf(v/1000,0)+"k":nf(v,v%1?1:0);
+const ltBar=(x,y,w,h)=>{ if(!(h>0.5)||!(w>0)) return ""; const r=Math.min(4,w/2,h); return `M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`; };
+const ltGrid=(svg,tk,x1,x2,Y)=>tk.forEach(v=>{ ltS("line",{x1,x2,y1:Y(v),y2:Y(v),style:`stroke:${v?"var(--grid)":"var(--axis)"}`},svg); ltTx(svg,x1-6,Y(v)+4,ltTick(v),{"text-anchor":"end"}); });
+const ltKey=(c,dash)=>`<i style="display:inline-block;width:12px;height:0;border-top:2px ${dash?"dashed":"solid"} ${c};vertical-align:middle;margin-right:6px"></i>`;
+const ltSw=c=>`<i style="background:${c}"></i>`, ltLn=(c,dash)=>`<i class="ln" style="background:none;border-top:2px ${dash?"dashed":"solid"} ${c};height:0;vertical-align:3px"></i>`;
+const ltDot=c=>`<i style="width:10px;height:10px;border-radius:50%;background:${c}"></i>`;
+let LT_TIP=null;
+function ltTip(ev,html){ if(!LT_TIP){ LT_TIP=document.createElement("div"); LT_TIP.className="lt-tip"; LT_TIP.setAttribute("role","status"); document.body.appendChild(LT_TIP); }
+  LT_TIP.innerHTML=html; LT_TIP.style.display="block";
+  const w=LT_TIP.offsetWidth, x=Math.min(window.innerWidth-w-8,Math.max(8,ev.clientX+14));
+  LT_TIP.style.left=x+"px"; LT_TIP.style.top=Math.max(8,ev.clientY-LT_TIP.offsetHeight-12)+"px"; }
+const ltTipHide=()=>{ if(LT_TIP) LT_TIP.style.display="none"; };
+const ltFocusTip=(el,html)=>{ const b=el.getBoundingClientRect(); ltTip({clientX:b.left+b.width/2,clientY:b.top+10},html); };
+const ltSvgX=(svg,ev,w)=>{ const b=svg.getBoundingClientRect(); return (ev.clientX-b.left)*w/b.width; };
+const ltClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function ltSeg(opts,cur,attr){ return `<div class="lt-seg" role="group">${opts.map(([v,l])=>`<button type="button" ${attr}="${v}" aria-pressed="${v===cur}">${esc(l)}</button>`).join("")}</div>`; }
+window.addEventListener("scroll",ltTipHide,{passive:true});
+
+// ---- the section on History
+function ltSectionHTML(){
+  return `<div class="sec-h" id="ltSec"><h2>${esc(t("lt_sec"))}</h2><span>${esc(t("lt_sec_s"))}</span></div>
+    <div class="card lt-card" id="ltPel"></div><div class="card lt-card" id="ltHouse" style="margin-top:20px"></div><div class="card lt-card" id="ltBurn" style="margin-top:20px"></div>`;
+}
+function ltDraw(){
+  ltTipHide();
+  const els=["ltPel","ltHouse","ltBurn"].map(id=>document.getElementById(id));
+  if(!els[0]) return;
+  if(!LTD){ els.forEach((e,i)=>e.innerHTML=`<div class="cardh"><span class="lbl h">${esc(t(["lt_p_h","lt_h_h","lt_b_h"][i]))}</span></div><div class="empty">…</div>`); return; }
+  if(!LTX||LTX.J!==LTD) LTX=ltPrep(LTD);
+  const go=(fn,el)=>{ try{ fn(el,LTX); }catch(e){ el.innerHTML=`<div class="empty">${esc(t("lt_err"))}</div>`; console.warn("long term card",e); } };
+  go(ltPellets,els[0]); go(ltHouse,els[1]); go(ltBurner,els[2]);
+}
+const ltHead=(h,s)=>`<div class="cardh"><span class="lbl h">${esc(h)}</span><span class="note">${esc(s)}</span></div>`;
+
+/* ---- 1. Pellets this year: month bars against last season (click a month for its days), or the seasons added up
+   from 1 July with the forecast. A thin weather strip under the months: colder / milder / about normal / summer. */
+function ltPellets(el,X){
+  const {CUR,PREV,cur,byD,today,yday,N}=X;
+  const ty=+yday.slice(0,4), tm=+yday.slice(5,7)-1, td=+yday.slice(8,10), now=ty*12+tm;
+  const mstat=(y,m,doms)=>{ const rs=X.rows.filter(r=>r.y===y&&r.m===m&&ltHas(r)&&(!doms||doms.has(r.dom))); return {kg:ltSum(rs,"kg"), n:rs.length, rows:rs, est:rs.some(r=>r.e)}; };
+  const S=LT_MS.map((m,i)=>{ const y=m>=6?CUR:CUR+1, ym=y*12+m;
+    if(ym>now) return {i,y,m,cur:null,prev:null,same:null,w:null};
+    const c=mstat(y,m), days=new Date(y,m+1,0).getDate(), part=c.n>0&&c.n<(ym===now?td:days);
+    const p=mstat(y-1,m), doms=new Set(c.rows.map(r=>r.dom)), same=(part||ym===now)&&p.n?mstat(y-1,m,doms):null;
+    const w=X.winter(X.rows.filter(r=>r.y===y&&r.m===m));
+    return {i,y,m,days,now:ym===now,part:part||ym===now,cur:c.n?c:null,prev:p.n?p:null,same,w:w.n?w:null}; });
+  const wcls=(w)=>!w||w.idx==null?null:w.nd<3*w.n?"little":w.idx>105?"cold":w.idx<95?"mild":"norm";
+  const WCOL={cold:"var(--cold)",mild:"var(--amber)",norm:"var(--ink3)",little:"var(--ink3)"};
+  const hasPrev=S.some(s=>s.prev), noData=!X.cur.some(ltHas);
+  const seasonHead=()=>{ if(noData) return t("lt_none");
+    if(X.lastSame!=null){ const p=ltPct(X.sofar,X.lastSame); return (Math.abs(p)<1.5?t("lt_same"):t(p<0?"lt_less":"lt_more",{p:nf(Math.abs(p),0)}))+(X.lsEst?" "+t("lt_est_p"):""); }
+    return t("lt_since",{kg:ltKg(X.sofar),d:X.c0===CUR+"-07-01"?t("lt_jul1"):ltDm(X.c0)}); };
+  el.innerHTML=`${ltHead(t("lt_p_h"),t("lt_p_sub"))}<div class="lt-head" id="ltPelHead" aria-live="polite"></div>
+    <div class="lt-row">${ltSeg([["month",t("lt_month")],["total",t("lt_total")]],LT_ST.mode,"data-ltmode")}<span class="lt-row" id="ltNav" style="margin-top:0"></span></div>
+    <div class="leg lt-leg" id="ltPelLeg"></div><div id="ltPelBox"></div><div class="leg lt-leg" id="ltWxLeg"></div><div id="ltPelNote"></div><div id="ltPelList"></div>`;
+  const hl=el.querySelector("#ltPelHead"), nav=el.querySelector("#ltNav"), leg=el.querySelector("#ltPelLeg"), box=el.querySelector("#ltPelBox"),
+    wleg=el.querySelector("#ltWxLeg"), note=el.querySelector("#ltPelNote");
+  el.querySelectorAll("[data-ltmode]").forEach(b=>b.onclick=()=>{ LT_ST.mode=b.dataset.ltmode; LT_ST.mi=null; ltPellets(el,X); });
+  // the list
+  const mo=S.find(s=>s.now), rows=[];
+  if(mo&&mo.cur) rows.push({k:t("lt_mo_sofar",{m:sentenceCase(ltMon(mo.m,true))}), v:ltKg(mo.cur.kg), p:mo.same?ltUse(mo.cur.kg,mo.same.kg,mo.same.est):"",
+    s:mo.same?t("lt_mo_sofar_s",{a:ltDm(mo.cur.rows[0].d),b:ltDm(yday),kg:ltKg(mo.same.kg)}):t("lt_mo_sofar_s0",{a:ltDm(mo.cur.rows[0].d),b:ltDm(yday)})});
+  if(!noData) rows.push({k:t("lt_season"), v:ltKg(X.sofar), p:X.lastSame!=null?ltUse(X.sofar,X.lastSame,X.lsEst):"",
+    s:(X.c0===CUR+"-07-01"?t("lt_season_s1"):t("lt_season_s0",{d:ltDm(X.c0)}))+(X.lastSame!=null?" "+t("lt_season_last",{kg:ltKg(X.lastSame)}):"")});
+  const partStart=!noData&&X.c0!==CUR+"-07-01";
+  if(X.pace!=null) rows.push({k:t("lt_pace"), v:t("lt_about",{v:ltKg10(X.pace)}), s:partStart?t("lt_pace_s0",{d:ltDm(X.c0)}):t("lt_pace_s")});
+  else if(!noData) rows.push({k:t("lt_pace"), v:"–", s:!N?t("lt_nn_short"):t("lt_learning",{n:X.fitN,need:X.need})});
+  const sp=X.sea(PREV);
+  if(sp&&sp.n) rows.push({k:t("lt_last_tot"), v:ltKg(sp.kg), s:ltSn(PREV)+(sp.e?" · "+t(sp.e>=sp.n?"lt_estimated":"lt_part_est"):"")+(sp.n<300?" · "+ltDays(sp.n):"")});
+  else rows.push({k:t("lt_last_tot"), v:t("lt_not_known"), s:{html:`${esc(t("lt_type_in"))} <a class="link" href="#settings/pellets">${esc(t("lt_type_link"))}</a>`}});
+  // the biggest month: of the earlier months (older seasons and last season), and this season's
+  const older=(X.J.months||[]).map(m=>({y:+m.m.slice(0,4),m:+m.m.slice(5,7)-1,kg:m.kg})).concat(LT_MS.map(m=>{ const y=m>=6?PREV:PREV+1, s=mstat(y,m); return s.n?{y,m,kg:s.kg}:null; }).filter(Boolean));
+  const bo=older.length?older.reduce((a,x)=>x.kg>a.kg?x:a):null, cs=S.filter(s=>s.cur), bc=cs.length?cs.reduce((a,s)=>s.cur.kg>a.cur.kg?s:a):null;
+  if(bo) rows.push({k:t("lt_big"), v:t("lt_big_v",{m:ltMon(bo.m)+" "+bo.y,kg:ltKg(bo.kg)}), s:bc?t("lt_big_s",{m:ltMon(bc.m),kg:ltKg(bc.cur.kg)}):""});
+  else if(bc) rows.push({k:t("lt_big"), v:t("lt_big_v",{m:ltMon(bc.m)+" "+bc.y,kg:ltKg(bc.cur.kg)}), s:t(bc.part?"lt_big_s0p":"lt_big_s0")});
+  if(N&&X.WNOW.idx!=null){ const w=ltWord(X.WNOW.idx); rows.push({k:t("lt_winter"), v:w.txt, p:w.pill, s:t("lt_winter_s")}); }
+  else rows.push({k:t("lt_winter"), v:"–", s:t("lt_nn_short")});
+  if(X.est.length) rows.push({k:t("lt_est"), v:X.est.map(ltSn).join(", "), s:t((X.J.est_even||[]).length?"lt_est_even":"lt_est_s")});
+  else if((X.J.est_wait||[]).length) rows.push({k:t("lt_est"), v:X.J.est_wait.map(ltSn).join(", "), s:t("lt_est_wait")});
+  el.querySelector("#ltPelList").innerHTML=ltList(rows,true);
+
+  function draw(){
+    box.innerHTML=""; nav.innerHTML=""; wleg.innerHTML=""; note.innerHTML=""; ltTipHide();
+    const w=grW(box,700);
+    if(!N) note.innerHTML=`<p class="note" style="margin-top:6px">${esc(ltNoNormal(X))}</p>`;
+    if(LT_ST.mode==="total"){ hl.textContent=seasonHead(); return drawTotal(w); }
+    if(LT_ST.mi!=null&&S[LT_ST.mi]&&S[LT_ST.mi].cur) return drawDays(w,S[LT_ST.mi]);
+    hl.textContent=seasonHead();
+    const anyPart=S.some(s=>s.same);
+    leg.innerHTML=`<span>${ltSw("var(--ember)")}${esc(ltSn(CUR))}</span>`+(hasPrev?`<span>${ltSw("var(--rest)")}${esc(ltSn(PREV))}</span>`:"")
+      +(anyPart?`<span>${ltSw("var(--rest2)")}${esc(t("lt_rest_mo"))}</span><span>${ltLn("var(--ink)")}${esc(t("lt_same_days"))}</span>`:"");
+    const strip=!!N&&S.some(s=>wcls(s.w));
+    if(strip) wleg.innerHTML=`<span>${esc(t("lt_wx"))}</span><span>${ltSw("var(--cold)")}${esc(t("lt_wx_cold"))}</span><span>${ltSw("var(--amber)")}${esc(t("lt_wx_mild"))}</span>`
+      +`<span>${ltSw("var(--ink3)")}${esc(t("lt_wx_norm"))}</span><span>${ltLn("var(--ink3)")}${esc(t("lt_wx_little"))}</span>`;
+    const narrow=w<560, ml=40, mr=4, mt=22, ph=narrow?180:220, H=mt+ph+(strip?40:26), pw=w-ml-mr, slot=pw/12, bw=Math.max(3,Math.min(24,(slot-8)/(hasPrev?2:1)));
+    const max=Math.max(1,...S.map(s=>Math.max(s.cur?s.cur.kg:0,s.prev?s.prev.kg:0)));
+    const tk=ltTicks(max,4), top=tk[tk.length-1], Y=v=>mt+ph-v/top*ph;
+    const svg=ltSvg(w,H,t("lt_p_aria",{a:ltSn(CUR),b:ltSn(PREV)})); box.appendChild(svg);
+    ltTx(svg,0,11,"kg");
+    ltGrid(svg,tk,ml,w-mr,Y);
+    const sy=mt+ph+7;
+    if(strip) ltTx(svg,0,sy+8,t("lt_wx_ax"),{style:"font-size:10.5px"});
+    S.forEach(s=>{
+      const g=ltS("g",{},svg), cx=ml+s.i*slot+slot/2, x0=hasPrev?cx-bw-1:cx-bw/2;
+      const band=ltS("rect",{x:ml+s.i*slot+1,y:mt,width:slot-2,height:ph+(strip?34:20),rx:6,style:"fill:var(--sand);opacity:0"},g);
+      if(s.prev){
+        if(s.same){       // a month not complete: last season's whole month light, its same days solid, a tick at that height
+          ltS("path",{d:ltBar(x0,Y(s.prev.kg),bw,mt+ph-Y(s.prev.kg)),style:"fill:var(--rest2)"},g);
+          ltS("rect",{x:x0,y:Y(s.same.kg),width:bw,height:mt+ph-Y(s.same.kg),style:"fill:var(--rest)"},g);
+          ltS("line",{x1:x0-2,x2:x0+bw+2,y1:Y(s.same.kg),y2:Y(s.same.kg),style:"stroke:var(--ink);stroke-width:2;stroke-linecap:round"},g);
+        } else ltS("path",{d:ltBar(x0,Y(s.prev.kg),bw,mt+ph-Y(s.prev.kg)),style:"fill:var(--rest)"+(s.prev.est?";opacity:.75":"")},g);
+      }
+      if(s.cur) ltS("path",{class:"ltBarCur",d:ltBar(hasPrev?x0+bw+2:x0,Y(s.cur.kg),bw,mt+ph-Y(s.cur.kg)),style:"fill:var(--ember)"},g);
+      if(s.now&&s.cur&&slot>=44) ltTx(svg,cx,Math.min(Y(s.cur.kg),s.prev?Y(s.prev.kg):1e9)-6,t("lt_so_far"),{"text-anchor":"middle",style:"font-size:10.5px"});
+      const c=strip?wcls(s.w):null, mw=Math.min(slot-6,(hasPrev?2:1)*bw+8);
+      if(c==="little") ltS("rect",{x:cx-mw/2,y:sy+3,width:mw,height:2,rx:1,style:`fill:${WCOL[c]}`},g);
+      else if(c) ltS("rect",{class:"ltWx",x:cx-mw/2,y:sy,width:mw,height:8,rx:4,style:`fill:${WCOL[c]}`},g);
+      ltTx(svg,cx,H-5,slot>=30?ltMon(s.m):ltMon(s.m).slice(0,1),{"text-anchor":"middle"});
+      const tip=()=>{ let h=`<b>${esc(ltMonY(s.y,s.m))}</b>`;
+        h+=s.cur?`<br>${ltKey("var(--ember)")}<b>${esc(ltKg(s.cur.kg))}</b> ${esc(s.part?ltDays(s.cur.n):ltMon(s.m)+" "+s.y)}`:`<br>${esc(t(s.y*12+s.m>now?"lt_tip_notyet":"lt_tip_none"))}`;
+        if(s.same) h+=`<br>${ltKey("var(--rest)")}<b>${esc(ltKg(s.same.kg))}</b> ${esc(t("lt_tip_same",{n:ltDays(s.cur.n),y:s.y-1})+(s.same.est?" · "+t("lt_estimated"):""))}<br>${ltKey("var(--rest2)")}${esc(t("lt_tip_all",{kg:ltKg(s.prev.kg),m:ltMon(s.m)+" "+(s.y-1)}))}`;
+        else if(s.prev) h+=`<br>${ltKey("var(--rest)")}<b>${esc(ltKg(s.prev.kg))}</b> ${esc(ltMon(s.m)+" "+(s.y-1))}${s.prev.est?" · "+esc(t("lt_estimated")):""}`;
+        const p=s.cur?ltPct(s.cur.kg,(s.same||s.prev||{}).kg):null;
+        if(p!=null) h+=`<br>${esc((Math.abs(p)<1.5?t("lt_p_same"):t(p<0?"lt_p_less":"lt_p_more",{p:nf(Math.abs(p),0)}))+((s.same||s.prev).est?" "+t("lt_est_p"):""))}`;
+        const c2=wcls(s.w); if(N&&c2) h+="<br>"+esc(c2==="little"?t("lt_wx_tip_little"):t("lt_wx_tip",{w:ltWord(s.w.idx).txt,a:nf(s.w.dd,0),b:nf(s.w.nd,0)}));
+        return h+(s.cur?`<br><span style="opacity:.75">${esc(t("lt_tip_click"))}</span>`:""); };
+      const hit=ltS("rect",{x:ml+s.i*slot,y:mt,width:slot,height:H-mt,style:"fill:transparent;cursor:"+(s.cur?"pointer":"default"),tabindex:0,role:"button","aria-label":ltMonY(s.y,s.m)+(s.cur?": "+t("lt_show_days"):"")},g);
+      hit.addEventListener("pointermove",e=>{ band.style.opacity=1; ltTip(e,tip()); });
+      hit.addEventListener("pointerleave",()=>{ band.style.opacity=0; ltTipHide(); });
+      hit.addEventListener("focus",()=>{ band.style.opacity=1; ltFocusTip(hit,tip()); });
+      hit.addEventListener("blur",()=>{ band.style.opacity=0; ltTipHide(); });
+      const open=()=>{ if(!s.cur) return; ltTipHide(); LT_ST.mi=s.i; draw(); };
+      hit.addEventListener("click",open);
+      hit.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); open(); } });
+    });
+  }
+
+  function drawDays(w,s){                    // one month, day by day, against the same month last season
+    const name=ltMonY(s.y,s.m), cur=s.cur.rows, prev=s.prev?s.prev.rows:[];
+    const pv=S[s.i-1], nx=S[s.i+1], btn=(lbl,aria,fn)=>{ const b=document.createElement("button"); b.type="button"; b.className="lt-btn"; b.textContent=lbl; if(aria) b.setAttribute("aria-label",aria); b.onclick=fn; nav.appendChild(b); };
+    btn(t("lt_all_months"),"",()=>{ LT_ST.mi=null; draw(); });
+    if(pv&&pv.cur) btn("‹ "+ltMon(pv.m),t("lt_mo_before"),()=>{ LT_ST.mi--; draw(); });
+    if(nx&&nx.cur) btn(ltMon(nx.m)+" ›",t("lt_mo_next"),()=>{ LT_ST.mi++; draw(); });
+    const ref=s.same||s.prev, p=ref?ltPct(s.cur.kg,ref.kg):null;
+    const cmp=p==null?"":Math.abs(p)<1.5?t("lt_d_same"):t(p<0?"lt_d_less":"lt_d_more",{p:nf(Math.abs(p),0)});
+    hl.textContent=s.part?t("lt_d_head_p",{m:sentenceCase(ltMon(s.m,true)),kg:ltKg(s.cur.kg),n:ltDays(s.cur.n)})+(cmp?t(s.same?"lt_d_vs_same":"lt_d_vs",{c:cmp,m:ltMon(s.m,true)+" "+(s.y-1)}):"")+(cmp&&ref.est?" "+t("lt_est_p"):"")+"."
+      :t("lt_d_head",{m:name,kg:ltKg(s.cur.kg)})+(cmp?t("lt_d_vs",{c:cmp,m:ltMon(s.m,true)+" "+(s.y-1)}):"")+(cmp&&ref.est?" "+t("lt_est_p"):"")+".";
+    leg.innerHTML=`<span>${ltLn("var(--ember)")}${esc(ltMon(s.m)+" "+s.y)}</span>`+(prev.length?`<span>${ltLn("var(--rest)")}${esc(ltMon(s.m)+" "+(s.y-1))}</span>`:"");
+    const nd=s.days, H=w<560?220:250, ml=40, mr=10, mt=22, mb=24, pw=w-ml-mr, ph=H-mt-mb;
+    const max=Math.max(1,...cur.map(r=>r.kg),...prev.map(r=>r.kg)), tk=ltTicks(max,4), top=tk[tk.length-1];
+    const xd=d=>ml+(d-1)/(nd-1)*pw, Y=v=>mt+ph-v/top*ph;
+    const svg=ltSvg(w,H,t("lt_d_aria",{m:name})); box.appendChild(svg);
+    ltTx(svg,0,11,t("lt_kg_day"));
+    ltGrid(svg,tk,ml,w-mr,Y);
+    [1,5,10,15,20,25,30].filter(d=>d<=nd).forEach(d=>ltTx(svg,xd(d),H-6,d,{"text-anchor":"middle"}));
+    const line=(rs,c,dash)=>{ if(!rs.length) return; let dd="", last=null;            // a gap (a day without data) breaks the line
+      rs.forEach(r=>{ dd+=(last!=null&&r.dom===last+1?"L":"M")+xd(r.dom).toFixed(1)+","+Y(r.kg).toFixed(1); last=r.dom; });
+      ltS("path",{d:dd,style:`fill:none;stroke:${c};stroke-width:2;stroke-linejoin:round;stroke-linecap:round${dash?";stroke-dasharray:5 4":""}`},svg);
+      if(rs.length===1) ltS("circle",{cx:xd(rs[0].dom),cy:Y(rs[0].kg),r:3,style:`fill:${c}`},svg); };
+    line(prev,"var(--rest)",prev.some(r=>r.e)); line(cur,"var(--ember)");
+    const lr=cur[cur.length-1];
+    ltS("circle",{cx:xd(lr.dom),cy:Y(lr.kg),r:4,style:"fill:var(--ember);stroke:var(--card);stroke-width:2"},svg);
+    const hair=ltS("line",{y1:mt,y2:mt+ph,style:"stroke:var(--ink3);stroke-width:1;display:none"},svg);
+    const dC=ltS("circle",{r:4,style:"fill:var(--ember);stroke:var(--card);stroke-width:2;display:none"},svg), dP=ltS("circle",{r:4,style:"fill:var(--rest);stroke:var(--card);stroke-width:2;display:none"},svg);
+    const hit=ltS("rect",{x:ml-8,y:mt,width:pw+16,height:ph,style:"fill:transparent",tabindex:0,"aria-label":t("lt_d_keys")},svg);
+    let cd=lr.dom;
+    const show=(d,ev)=>{ cd=d; const a=cur.find(r=>r.dom===d), b=prev.find(r=>r.dom===d);
+      hair.setAttribute("x1",xd(d)); hair.setAttribute("x2",xd(d)); hair.style.display="";
+      [[dC,a],[dP,b]].forEach(([c,r])=>{ if(r){ c.setAttribute("cx",xd(d)); c.setAttribute("cy",Y(r.kg)); c.style.display=""; } else c.style.display="none"; });
+      const dd=r=>r.dd!=null?" · "+t("lt_dd_n",{n:nf(r.dd,0)}):"";
+      let h=`<b>${esc(ltDm(s.y+"-"+String(s.m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0")))}</b>`;
+      h+=a?`<br>${ltKey("var(--ember)")}<b>${esc(ltKg(a.kg))}</b> ${s.y}${esc(dd(a))}`:`<br>${ltKey("var(--ember)")}${s.y}: –`;
+      if(b) h+=`<br>${ltKey("var(--rest)",b.e)}<b>${esc(ltKg(b.kg))}</b> ${s.y-1}${esc(dd(b))}${b.e?" · "+esc(t("lt_estimated")):""}`;
+      ev?ltTip(ev,h):ltFocusTip(dC.style.display==="none"?hit:dC,h); };
+    const hide=()=>{ hair.style.display=dC.style.display=dP.style.display="none"; ltTipHide(); };
+    hit.addEventListener("pointermove",e=>show(ltClamp(Math.round((ltSvgX(svg,e,w)-ml)/pw*(nd-1))+1,1,nd),e));
+    hit.addEventListener("pointerleave",hide); hit.addEventListener("blur",hide); hit.addEventListener("focus",()=>show(cd));
+    hit.addEventListener("keydown",e=>{ if(e.key==="ArrowLeft"||e.key==="ArrowRight"){ e.preventDefault(); show(ltClamp(cd+(e.key==="ArrowLeft"?-1:1),1,nd)); }
+      if(e.key==="Escape"){ LT_ST.mi=null; draw(); } });
+  }
+
+  function drawTotal(w){                     // the seasons added up from 1 July (or from the first day this season has)
+    if(noData){ leg.innerHTML=""; box.innerHTML=`<div class="lt-empty">${esc(t("lt_none_yet"))}</div>`; return; }
+    const s0=Math.max(0,X.cur.findIndex(ltHas)), from=X.cur[s0].d, full=s0===0;
+    // each season's running total from day s0 of the season (day 0 = 1 July); older seasons only as month ends
+    const seasons=[];
+    const daily=(rs,s)=>{ let a=0, any=false; const out=rs.map((r,i)=>{ if(i<s0) return null; if(ltHas(r)){ a+=r.kg; any=true; } return a; }); return any?out:null; };
+    const cc=daily(X.cur,CUR); seasons.push({s:CUR,cum:cc,cur:true,est:false});
+    const pc=daily(X.prev,PREV); if(pc&&X.prev.filter(ltHas).length>=0.9*(X.prev.length-s0)) seasons.push({s:PREV,cum:pc,est:X.prev.some(r=>r.e)});
+    if(full){ const by={}; (X.J.months||[]).forEach(m=>{ const y=+m.m.slice(0,4), mm=+m.m.slice(5,7)-1, s=mm>=6?y:y-1; (by[s]=by[s]||[]).push(m); });
+      Object.keys(by).map(Number).sort((a,b)=>b-a).slice(0,3).forEach(s=>{ const ms=by[s]; if(ms.length<12) return;
+        let a=0, i=0; const pts=[[0,0]]; LT_MS.forEach(m=>{ const mm=ms.find(x=>+x.m.slice(5,7)-1===m); i+=new Date(m>=6?s:s+1,m+1,0).getDate(); a+=mm?mm.kg:0; pts.push([i-1,a]); });
+        seasons.push({s,pts,est:ms.some(x=>x.e>0),old:true}); }); }
+    const proj=X.proj.length?[X.sofar].concat(X.proj):[];        // (no kg before s0: the running total is the same)
+    const TI=X.cur.length-1;
+    const col=x=>x.cur?"var(--ember)":x.s===PREV?"var(--rest)":"var(--rest2)";
+    leg.innerHTML=`<span>${ltLn("var(--ember)")}${esc(ltSn(CUR))}</span>`+(proj.length?`<span>${ltLn("var(--ember)",true)}${esc(t("lt_expected",{s:ltSn(CUR)}))}</span>`:"")
+      +(seasons.some(x=>x.s===PREV)?`<span>${ltLn("var(--rest)")}${esc(ltSn(PREV))}</span>`:"")+(seasons.some(x=>x.old)?`<span>${ltLn("var(--rest2)")}${esc(t("lt_older"))}</span>`:"");
+    if(!full) note.innerHTML=`<p class="note" style="margin-top:6px">${esc(t("lt_from_note",{d:ltDm(from)}))}</p>`;
+    else if(!proj.length&&X.N) note.innerHTML=`<p class="note" style="margin-top:6px">${esc(t("lt_learning",{n:X.fitN,need:X.need}))}</p>`;
+    const end=v=>v.cum?v.cum[v.cum.length-1]:v.pts[v.pts.length-1][1];
+    const narrow=w<560, H=narrow?240:280, ml=44, mr=narrow?58:140, mt=22, mb=24, pw=w-ml-mr, ph=H-mt-mb;
+    const tk=ltTicks(Math.max(1,...seasons.map(end),proj.length?proj[proj.length-1]:0),4), top=tk[tk.length-1];
+    const xi=i=>ml+i/365*pw, Y=v=>mt+ph-v/top*ph;
+    const svg=ltSvg(w,H,t("lt_t_aria")); box.appendChild(svg);
+    ltTx(svg,0,11,full?t("lt_since_jul"):t("lt_since_d",{d:ltDm(from)}));
+    ltGrid(svg,tk,ml,ml+pw,Y);
+    let acc=0; LT_MS.forEach((m,k)=>{ const i=acc; acc+=new Date(m>=6?2001:2002,m+1,0).getDate(); if(narrow&&k%2) return; ltTx(svg,xi(i+15),H-6,ltMon(m),{"text-anchor":"middle"}); });
+    const path=a=>{ let d="", up=false; a.forEach((v,i)=>{ if(v==null){ up=false; return; } d+=(up?"L":"M")+xi(i).toFixed(1)+","+Y(v).toFixed(1); up=true; }); return d; };
+    seasons.filter(x=>!x.cur).forEach(x=>ltS("path",{d:x.cum?path(x.cum):x.pts.map((p,i)=>(i?"L":"M")+xi(p[0]).toFixed(1)+","+Y(p[1]).toFixed(1)).join(""),
+      style:`fill:none;stroke:${col(x)};stroke-width:2;stroke-linejoin:round`},svg));
+    if(proj.length) ltS("path",{d:proj.map((v,i)=>(i?"L":"M")+xi(TI+i).toFixed(1)+","+Y(v).toFixed(1)).join(""),style:"fill:none;stroke:var(--ember);stroke-width:2;stroke-dasharray:5 4;opacity:.85"},svg);
+    ltS("path",{class:"ltCum",d:path(cc),style:"fill:none;stroke:var(--ember);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round"},svg);
+    const lastV=cc[TI]!=null?cc[TI]:cc.filter(v=>v!=null).pop();
+    ltS("circle",{cx:xi(TI),cy:Y(lastV),r:4.5,style:"fill:var(--ember);stroke:var(--card);stroke-width:2"},svg);
+    // end labels with short leaders, kept apart
+    const labs=seasons.map(x=>{ const e=x.cur?(proj.length?proj[proj.length-1]:lastV):end(x), xe=x.cur?xi(proj.length?TI+proj.length-1:TI):xi(x.cum?x.cum.length-1:364);
+      return {y:Y(e), x:xe, t:narrow?ltSn(x.s).slice(2):ltSn(x.s)+"  "+(x.cur&&proj.length?"~"+ltKg10(e):ltKg(e)), cur:x.cur}; }).sort((a,b)=>a.y-b.y);
+    labs.forEach((l,i)=>{ l.ly=Math.max(l.y,i?labs[i-1].ly+14:mt); });
+    for(let i=labs.length-1;i>=0;i--){ const lim=i===labs.length-1?mt+ph:labs[i+1].ly-14; if(labs[i].ly>lim) labs[i].ly=lim; }
+    labs.forEach(l=>{ ltS("path",{d:`M${l.x+2},${l.y}L${ml+pw+6},${l.ly}`,style:"fill:none;stroke:var(--axis);stroke-width:1"},svg);
+      ltTx(svg,ml+pw+9,l.ly+4,l.t,l.cur?{style:"fill:var(--ink);font-weight:650"}:{}); });
+    const hair=ltS("line",{y1:mt,y2:mt+ph,style:"stroke:var(--ink3);stroke-width:1;display:none"},svg);
+    const dots=seasons.map(x=>ltS("circle",{r:4,style:`fill:${col(x)};stroke:var(--card);stroke-width:2;display:none`},svg));
+    const hit=ltS("rect",{x:ml,y:mt,width:pw,height:ph,style:"fill:transparent",tabindex:0,"aria-label":t("lt_t_keys")},svg);
+    const valAt=(x,i)=>{ if(x.cum) return x.cum[Math.min(i,x.cum.length-1)];
+      let a=null; for(let k=1;k<x.pts.length;k++){ const [i0,v0]=x.pts[k-1], [i1,v1]=x.pts[k]; if(i<=i1){ a=v0+(v1-v0)*Math.max(0,i-i0)/Math.max(1,i1-i0); break; } } return a; };
+    let ci=TI;
+    const show=(i,ev)=>{ ci=i; hair.setAttribute("x1",xi(i)); hair.setAttribute("x2",xi(i)); hair.style.display="";
+      const dl=new Date(2001,6,1); dl.setDate(dl.getDate()+i);
+      let h=`<b>${esc(dl.toLocaleDateString(LOC(),{day:"numeric",month:"short"}).replace(/\.$/,""))}</b>`;
+      seasons.forEach((x,k)=>{ let v=valAt(x,i), tag=x.est?" · "+t("lt_estimated"):"", dash=false;
+        if(x.cur&&i>TI){ v=proj.length?proj[Math.min(i-TI,proj.length-1)]:null; tag=" · "+t("lt_expected_s"); dash=true; }
+        if(v==null){ dots[k].style.display="none"; return; }
+        dots[k].setAttribute("cx",xi(i)); dots[k].setAttribute("cy",Y(v)); dots[k].style.display="";
+        h+=`<br>${ltKey(col(x),dash)}<b>${esc(ltKg(v))}</b> ${esc(ltSn(x.s)+tag)}`; });
+      ev?ltTip(ev,h):ltFocusTip(dots[0],h); };
+    const hide=()=>{ hair.style.display="none"; dots.forEach(c=>c.style.display="none"); ltTipHide(); };
+    hit.addEventListener("pointermove",e=>show(ltClamp(Math.round((ltSvgX(svg,e,w)-ml)/pw*365),s0,364),e));
+    hit.addEventListener("pointerleave",hide); hit.addEventListener("blur",hide); hit.addEventListener("focus",()=>show(ci));
+    hit.addEventListener("keydown",e=>{ if(e.key==="ArrowLeft"||e.key==="ArrowRight"){ e.preventDefault(); show(ltClamp(ci+(e.key==="ArrowLeft"?-7:7),s0,364)); } });
+  }
+  draw();
+}
+
+/* ---- 2. The house and the winter: the fair comparison. One dot per whole week, kg against degree days, and each
+   season's straight line (the house's line, worked out by the server). The list: how hard the winter is, and what
+   the line says. */
+function ltHouse(el,X){
+  const {CUR,PREV,FC,FP,N}=X;
+  // whole weeks (Monday to Sunday) of measured days recorded in full, with real heating
+  const weeks=[];
+  [PREV,CUR].forEach(s=>{ const by=new Map();
+    X.rows.filter(r=>r.s===s).forEach(r=>{ const dow=(ltDay(r.d).getDay()+6)%7, k=ltAdd(r.d,-dow); (by.get(k)||by.set(k,[]).get(k)).push(r); });
+    for(const [start,rs] of by) if(rs.length===7&&rs.every(r=>ltHas(r)&&!r.e&&r.dd!=null&&(r.rh||0)>=20)){
+      const dd=ltSum(rs,"dd"); if(dd>=35) weeks.push({s,start,rs,dd,kg:ltSum(rs,"kg")}); } });
+  const pc=FC&&FP?(1-FC.rate/FP.rate)*100:null;
+  const head=FC&&FP?(Math.abs(pc)<1.5?t("lt_h_same"):t(pc>0?"lt_h_fewer":"lt_h_more",{p:nf(Math.abs(pc),0)}))
+    :FC?t("lt_h_rate",{r:nf(FC.rate,2)}):t("lt_h_learn",{n:X.fitN,need:X.need});
+  el.innerHTML=`${ltHead(t("lt_h_h"),t("lt_h_sub"))}<div class="lt-head" id="ltHouseHead">${esc(head)}</div><p class="lt-note">${esc(t("lt_dd_what"))}</p>
+    <div class="lt-split"><div style="min-width:0"><div class="leg lt-leg" id="ltHouseLeg"></div><div id="ltHouseBox"></div></div><div id="ltHouseList"></div></div>`;
+  const leg=el.querySelector("#ltHouseLeg"), box=el.querySelector("#ltHouseBox");
+  const hasP=weeks.some(w=>w.s===PREV);
+  if(weeks.length) leg.innerHTML=`<span>${ltDot("var(--ember)")}${esc(t("lt_h_week",{s:ltSn(CUR)}))}</span>`+(hasP?`<span>${ltDot("var(--rest)")}${esc(t("lt_h_week",{s:ltSn(PREV)}))}</span>`:"")
+    +(FC?`<span>${ltLn("var(--ember)")}${esc(t("lt_h_line",{s:ltSn(CUR).slice(2),r:nf(FC.rate,2)}))}</span>`:"")+(FP&&hasP?`<span>${ltLn("var(--rest)")}${esc(t("lt_h_line",{s:ltSn(PREV).slice(2),r:nf(FP.rate,2)}))}</span>`:"");
+  // the list
+  const rows=[];
+  if(N&&X.WNOW.idx!=null){ const w=ltWord(X.WNOW.idx);
+    rows.push({k:t("lt_winter"), v:w.txt, p:w.pill, s:t("lt_h_winter_s",{a:ltDm(X.WNOW.from),b:ltDm(X.WNOW.to),dd:nf(X.WNOW.dd,0),nd:nf(X.WNOW.nd,0)})}); }
+  else rows.push({k:t("lt_winter"), v:"–", s:ltNoNormal(X)});
+  if(N){ const er=(X.J.seasons||[]).filter(s=>s.s<CUR&&s.td>=300&&s.nd>0).slice(-5).map(s=>({s:s.s,idx:100*s.dd/s.nd})).sort((a,b)=>b.idx-a.idx);
+    er.forEach((o,i)=>{ const x=ltWord(o.idx); rows.push({k:t("lt_h_winter_y",{s:ltSn(o.s)}), v:x.short, p:x.pill, s:i===0?t("lt_h_ranked"):""}); }); }
+  if(FC) rows.push({k:t("lt_h_rate_k"), v:nf(FC.rate,2)+" kg", p:FP?ltUse(FC.rate,FP.rate):"", s:FP?t("lt_h_rate_s",{r:nf(FP.rate,2)}):t("lt_h_rate_s0")});
+  else rows.push({k:t("lt_h_rate_k"), v:"–", s:t("lt_learning",{n:X.fitN,need:X.need})});
+  if(FC) rows.push({k:t("lt_h_hot"), v:t("lt_h_hot_v",{kg:nf(FC.base,1)}), s:t("lt_h_hot_s")});
+  if(FC&&N){ const ny=f=>N.reduce((a,v,i)=>a+(i===59?0:f.base+f.rate*v),0), nC=ny(FC), nP=FP?ny(FP):null;
+    rows.push({k:t("lt_h_normal"), v:t("lt_about",{v:ltKg10(nC)}), p:nP?ltUse(nC,nP):"", s:nP?t("lt_h_normal_s",{a:ltKg10(nP),b:ltKg10(FC.base*365)}):t("lt_h_normal_s0",{b:ltKg10(FC.base*365)})}); }
+  el.querySelector("#ltHouseList").innerHTML=ltList(rows);
+  if(!weeks.length){ box.innerHTML=`<div class="lt-empty" id="ltHouseEmpty">${esc(t("lt_h_noweeks"))}</div>`; return; }
+  const W=grW(box,520), H=W<520?250:290, m={l:40,r:12,t:22,b:38}, pw=W-m.l-m.r, ph=H-m.t-m.b;
+  const tx=ltTicks(Math.max(...weeks.map(p=>p.dd)),W<420?3:5), ty=ltTicks(Math.max(...weeks.map(p=>p.kg)),4), topX=tx[tx.length-1], topY=ty[ty.length-1];
+  const Xs=v=>m.l+v/topX*pw, Y=v=>m.t+ph-v/topY*ph;
+  const svg=ltSvg(W,H,t("lt_h_aria")); box.appendChild(svg);
+  ltGrid(svg,ty,m.l,m.l+pw,Y);
+  tx.forEach(v=>{ if(v) ltS("line",{x1:Xs(v),x2:Xs(v),y1:m.t,y2:m.t+ph,style:"stroke:var(--grid)"},svg); ltTx(svg,Xs(v),m.t+ph+16,ltTick(v),{"text-anchor":v?"middle":"start"}); });
+  ltTx(svg,m.l+pw,H-3,t("lt_h_ax_x"),{"text-anchor":"end"}); ltTx(svg,0,11,t("lt_h_ax_y"));
+  const lineFor=(f,s,c)=>{ const ws=weeks.filter(p=>p.s===s); if(!f||!ws.length) return; const xm=Math.max(...ws.map(p=>p.dd));
+    ltS("line",{x1:Xs(0),y1:Y(f.base*7),x2:Xs(xm),y2:Y(f.base*7+f.rate*xm),style:`stroke:${c};stroke-width:2;stroke-linecap:round`},svg); };
+  const dots=weeks.slice().sort((a,b)=>(a.s===CUR)-(b.s===CUR)).map(p=>{ const c=p.s===CUR, cx=Xs(p.dd), cy=Y(p.kg);
+    ltS("circle",{class:"ltWeek",cx,cy,r:c?5:4.5,style:`fill:${c?"var(--ember)":"var(--rest)"};stroke:var(--card);stroke-width:2`},svg); return {p,cx,cy}; });
+  lineFor(FP,PREV,"var(--rest)"); lineFor(FC,CUR,"var(--ember)");
+  const ring=ltS("circle",{r:9,style:"fill:none;stroke:var(--ink);stroke-width:1.5;display:none"},svg);
+  const hit=ltS("rect",{x:m.l,y:m.t,width:pw,height:ph,style:"fill:transparent",tabindex:0,"aria-label":t("lt_h_keys")},svg);
+  const order=dots.slice().sort((a,b)=>a.cx-b.cx); let ki=-1;
+  const show=(d,ev)=>{ ring.setAttribute("cx",d.cx); ring.setAttribute("cy",d.cy); ring.style.display="";
+    const p=d.p, f=p.s===CUR?FC:FP, c=p.s===CUR?"var(--ember)":"var(--rest)";
+    let h=`<b>${esc(ltKg(p.kg))}</b> · ${esc(t("lt_dd_n",{n:nf(p.dd,0)}))}<br>${ltKey(c)}${esc(t("lt_h_tip_wk",{d:ltDmy(p.start),s:ltSn(p.s)}))}`;
+    if(f){ const e=p.rs.reduce((a,r)=>a+f.base+f.rate*r.dd,0); h+=`<br>${esc(t(p.kg>=e?"lt_h_above":"lt_h_below",{kg:nf(Math.abs(p.kg-e),0)}))}`; }
+    ev?ltTip(ev,h):ltFocusTip(ring,h); };
+  const hide=()=>{ ring.style.display="none"; ltTipHide(); };
+  hit.addEventListener("pointermove",ev=>{ const b=svg.getBoundingClientRect(), px=(ev.clientX-b.left)*W/b.width, py=(ev.clientY-b.top)*H/b.height;
+    let best=null, bd=1e9; for(const d of dots){ const q=(d.cx-px)**2+(d.cy-py)**2; if(q<bd){ bd=q; best=d; } }
+    if(best&&bd<900) show(best,ev); else hide(); });
+  hit.addEventListener("pointerleave",hide); hit.addEventListener("blur",hide);
+  hit.addEventListener("focus",()=>{ if(ki<0) ki=order.length-1; show(order[ki]); });
+  hit.addEventListener("keydown",e=>{ const k=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0; if(k){ e.preventDefault(); ki=ltClamp(ki+k,0,order.length-1); show(order[ki]); } });
+}
+
+/* ---- 3. The burner's year: starts, burning hours or minutes to flame per month since the data began, with the
+   burner cleanings marked. Estimated days have no burner numbers: they are left out. */
+function ltBurner(el,X){
+  const {CUR,today,yday}=X;
+  const real=X.rows.filter(r=>ltHas(r)&&!r.e);
+  const MF=X.first;
+  el.innerHTML=`${ltHead(t("lt_b_h"),t("lt_b_sub"))}<div class="lt-head" id="ltBurnHead"></div>
+    <div class="lt-row">${ltSeg([["starts",t("lt_b_starts")],["hours",t("lt_b_hours")],["flame",t("lt_b_flame")]],LT_ST.bm,"data-ltbm")}</div>
+    <div class="leg lt-leg" id="ltBurnLeg"></div><div id="ltBurnBox"></div><div id="ltBurnList"></div>`;
+  const hl=el.querySelector("#ltBurnHead"), leg=el.querySelector("#ltBurnLeg"), box=el.querySelector("#ltBurnBox");
+  if(!MF){ hl.textContent=t("lt_b_none"); el.querySelector(".lt-row").remove(); box.innerHTML=`<div class="lt-empty">${esc(t("lt_b_none_s"))}</div>`; return; }
+  el.querySelectorAll("[data-ltbm]").forEach(b=>b.onclick=()=>{ LT_ST.bm=b.dataset.ltbm; ltBurner(el,X); });
+  const clean=(X.J.cleanings||[]).filter(d=>d>=MF&&d<=today), lastClean=clean.length?clean[clean.length-1]:null;
+  const fl=rs=>rs.map(r=>r.fl).filter(v=>v!=null);
+  const flNow=median(fl(real.slice(-7)));
+  const after=lastClean?real.filter(r=>r.d>=lastClean&&r.fl!=null).slice(0,3):[], flAfter=after.length?median(fl(after)):null;
+  const before=lastClean?real.filter(r=>r.d<lastClean&&r.fl!=null).slice(-7):[], flBefore=before.length>=3?median(fl(before)):null;
+  // the months since the data began: this season and the last from the days, older ones from the month sums
+  const months=[]; { let y=+MF.slice(0,4), m=+MF.slice(5,7)-1; const ty=+yday.slice(0,4), tm=+yday.slice(5,7)-1; while(y*12+m<=ty*12+tm){ months.push({y,m}); if(++m>11){ m=0; y++; } } }
+  const om=new Map((X.J.months||[]).map(o=>[o.m,o]));
+  months.forEach(o=>{ const key=o.y+"-"+String(o.m+1).padStart(2,"0"), rs=real.filter(r=>r.y===o.y&&r.m===o.m&&r.st!=null), old=om.get(key);
+    if(rs.length||!old){ o.starts=ltSum(rs,"st"); o.hours=ltSum(rs,"h"); o.flame=median(fl(rs)); o.n=rs.length; o.days=rs; }
+    else { o.starts=old.st||0; o.hours=old.h||0; o.flame=old.fl; o.n=old.n-old.e; o.days=[]; }
+    o.cur=(o.m>=6?o.y:o.y-1)===CUR; o.part=key===yday.slice(0,7); o.clean=clean.filter(c=>c.slice(0,7)===key); });
+  // since the data began: this season and the last from the days, the older seasons from their month sums
+  const withSt=real.filter(r=>r.st!=null), oldM=(X.J.months||[]).filter(m=>m.st!=null);
+  const totS=ltSum(withSt,"st")+ltSum(oldM,"st"), totH=ltSum(withSt,"h")+ltSum(oldM,"h"), nAll=withSt.length+ltSum(oldM,"n");
+  const sNow=X.cur.filter(r=>ltHas(r)&&!r.e&&r.st!=null), sPrev=X.prev.filter(r=>ltHas(r)&&!r.e&&r.st!=null);
+  const per=rs=>{ const s=ltSum(rs,"st"); return s?ltSum(rs,"h")/s:null; };
+  const mf=ltMon(+MF.slice(5,7)-1,true)+" "+MF.slice(0,4);
+  hl.textContent=lastClean&&flNow!=null&&flBefore!=null?t("lt_b_head",{a:nf(flNow,1),b:nf(flBefore,1)})
+    :flNow!=null?t("lt_b_head0",{a:nf(flNow,1)}):t("lt_b_head_st",{n:nf(totS,0),d:ltDm(MF)});
+  const rows=[{k:t("lt_b_starts"), v:nf(totS,0), s:t("lt_b_since",{d:mf})+(sNow.length&&sNow.length<nAll?"; "+t("lt_b_this",{v:nf(ltSum(sNow,"st"),0)}):"")},
+    {k:t("lt_b_hours"), v:nf(totH,0)+" "+t("u_h"), s:t("lt_b_since",{d:mf})+(sNow.length&&sNow.length<nAll?"; "+t("lt_b_this",{v:nf(ltSum(sNow,"h"),0)+" "+t("u_h")}):"")},
+    {k:t("lt_b_per"), v:totS?nf(totH/totS,1)+" "+t("u_h"):"–", s:per(sPrev)!=null&&sNow.length?t("lt_b_per_s",{a:nf(per(sNow),1),b:nf(per(sPrev),1)}):t("lt_b_per_s0")}];
+  if(flNow!=null){ const d=flAfter!=null?flNow-flAfter:null;
+    rows.push({k:t("lt_b_fl_now"), v:nf(flNow,1)+" min", p:d!=null?ltPillH(d>0.5?"warm":"flat",Math.abs(d)<0.05?t("lt_b_fl_same"):(d>0?"+":"−")+nf(Math.abs(d),1)+" min"):"",
+      s:flAfter!=null?t("lt_b_fl_s",{a:nf(flAfter,1)}):t("lt_b_fl_s0")}); }
+  rows.push(lastClean?{k:t("lt_b_clean"), v:(n=>t(n===1?"lt_b_clean_v1":"lt_b_clean_v",{d:ltDm(lastClean),n}))(Math.round((ltDay(today)-ltDay(lastClean))/864e5)), s:t("lt_b_clean_s",{n:clean.length,d:mf})}
+    :{k:t("lt_b_clean"), v:t("lt_b_clean_none"), s:t("lt_b_clean_none_s")});
+  el.querySelector("#ltBurnList").innerHTML=ltList(rows,true);
+
+  const all=[]; for(let d=MF, e=months.length?(()=>{ const o=months[months.length-1]; return dayKey(new Date(o.y,o.m+1,0)); })():yday; d<=e; d=ltAdd(d,1)) all.push(d);
+  const NN=all.length, idx=new Map(all.map((x,i)=>[x,i]));
+  months.forEach(o=>{ const f=o.y+"-"+String(o.m+1).padStart(2,"0")+"-01"; o.i0=idx.has(f)?idx.get(f):0; o.i1=idx.get(dayKey(new Date(o.y,o.m+1,0)))+1; });
+  const mode=LT_ST.bm, flame=mode==="flame";
+  const days=real.filter(r=>r.fl!=null);
+  leg.innerHTML=flame?`<span>${ltLn("var(--ember)")}${esc(t("lt_b_med",{s:ltSn(CUR)}))}</span><span>${ltLn("var(--rest)")}${esc(t("lt_b_med_old"))}</span><span>${ltDot("var(--rest2)")}${esc(t("lt_b_day"))}</span>`+(clean.length?`<span>${ltDot("var(--ok)")}${esc(t("lt_b_cleaning"))}</span>`:"")
+    :`<span>${ltSw("var(--ember)")}${esc(ltSn(CUR))}</span>`+(months.some(o=>!o.cur)?`<span>${ltSw("var(--rest)")}${esc(t("lt_b_earlier"))}</span>`:"")+(clean.length?`<span>${ltDot("var(--ok)")}${esc(t("lt_b_cleaning"))}</span>`:"");
+  if(flame&&!days.length){ box.innerHTML=`<div class="lt-empty">${esc(t("lt_b_fl_none"))}</div>`; return; }
+  const w=grW(box,700), narrow=w<560, ml=40, mr=8, mt=22, ph=narrow?180:220, mb=30, H=mt+ph+mb, pw=w-ml-mr, Xd=i=>ml+i/NN*pw;
+  const svg=ltSvg(w,H,t(flame?"lt_b_aria_fl":mode==="starts"?"lt_b_aria_st":"lt_b_aria_h")); box.appendChild(svg);
+  let tk, lo=0, top;
+  if(flame){ const v=days.map(r=>r.fl); lo=Math.max(0,Math.floor(Math.min(...v))); top=Math.max(lo+1,Math.ceil(Math.max(...v))); tk=[]; for(let x=lo;x<=top+1e-9;x+=(top-lo>4?1:0.5)) tk.push(x); }
+  else { tk=ltTicks(Math.max(1,...months.map(o=>o[mode]||0)),4); top=tk[tk.length-1]; }
+  const Y=v=>mt+ph-(v-lo)/(top-lo)*ph;
+  ltTx(svg,0,11,t(flame?"lt_b_ax_fl":mode==="starts"?"lt_b_ax_st":"lt_b_ax_h"));
+  tk.forEach((v,k)=>{ ltS("line",{x1:ml,x2:w-mr,y1:Y(v),y2:Y(v),style:`stroke:${k?"var(--grid)":"var(--axis)"}`},svg); ltTx(svg,ml-6,Y(v)+4,ltTick(v),{"text-anchor":"end"}); });
+  const band=ltS("rect",{y:mt,height:ph,rx:4,style:"fill:var(--sand);visibility:hidden"},svg);
+  clean.forEach(c=>{ if(!idx.has(c)) return; const x=Xd(idx.get(c)+0.5); ltS("line",{x1:x,x2:x,y1:mt,y2:mt+ph,style:"stroke:var(--ok);stroke-width:1;opacity:.55"},svg); });
+  if(flame){
+    days.forEach(r=>{ if(idx.has(r.d)) ltS("circle",{class:"ltFlDay",cx:Xd(idx.get(r.d)+0.5),cy:Y(r.fl),r:1.8,style:"fill:var(--rest2)"},svg); });
+    const pts=months.filter(o=>o.flame!=null).map(o=>({x:(Xd(o.i0)+Xd(o.i1))/2,y:Y(o.flame),cur:o.cur}));
+    const old=pts.filter(q=>!q.cur), nw=pts.filter(q=>q.cur);
+    if(old.length&&nw.length) nw.unshift(old[old.length-1]);
+    [[old,"var(--rest)"],[nw,"var(--ember)"]].forEach(([a,c])=>{ if(a.length>1) ltS("polyline",{points:a.map(q=>q.x+","+q.y).join(" "),style:`fill:none;stroke:${c};stroke-width:2;stroke-linejoin:round;stroke-linecap:round`},svg); });
+    pts.forEach(q=>ltS("circle",{cx:q.x,cy:q.y,r:4,style:`fill:${q.cur?"var(--ember)":"var(--rest)"};stroke:var(--card);stroke-width:2`},svg));
+  } else months.forEach(o=>{ const x0=Xd(o.i0), x1=Xd(o.i1), bw=Math.min(24,Math.max(2,x1-x0-3)), v=o[mode]||0;
+    ltS("path",{class:"ltBm",d:ltBar((x0+x1)/2-bw/2,Y(v),bw,mt+ph-Y(v)),style:`fill:${o.cur?"var(--ember)":"var(--rest)"}`},svg); });
+  clean.forEach(c=>{ if(idx.has(c)) ltS("circle",{class:"ltClean",cx:Xd(idx.get(c)+0.5),cy:mt+ph,r:4,style:"fill:var(--ok);stroke:var(--card);stroke-width:2"},svg); });
+  const perM=pw/months.length, every=perM>=30?1:perM>=14?3:6;
+  months.forEach((o,k)=>{ if(o.m%every&&k) return; const yr=o.m===0||k===0;
+    ltTx(svg,k===0?Math.max(ml,Xd(o.i0)):(Xd(o.i0)+Xd(o.i1))/2,H-8,yr?ltMon(o.m)+" ’"+String(o.y).slice(2):ltMon(o.m),{"text-anchor":k===0?"start":"middle",style:yr?"fill:var(--ink);font-weight:600":""}); });
+  const hit=ltS("rect",{x:ml,y:mt,width:pw,height:ph+10,style:"fill:transparent",tabindex:0,"aria-label":t("lt_b_keys")},svg);
+  let ki=months.length-1;
+  const show=(i,ev)=>{ ki=i=ltClamp(i,0,months.length-1); const o=months[i], x0=Xd(o.i0), x1=Xd(o.i1), c=o.cur?"var(--ember)":"var(--rest)";
+    band.setAttribute("x",x0); band.setAttribute("width",Math.max(1,x1-x0)); band.style.visibility="visible";
+    const h=`<b>${esc(ltMonY(o.y,o.m))}${o.part?" · "+esc(ltDays(o.n)):""}</b><br>${ltKey(c)}<b>${nf(o.starts,0)}</b> ${esc(t("lt_b_t_st"))}<br>${ltKey(c)}<b>${nf(o.hours,0)}</b> ${esc(t("lt_b_t_h"))}`
+      +(o.flame!=null?`<br>${ltKey(c)}<b>${nf(o.flame,1)}</b> ${esc(t("lt_b_t_fl"))}`:"")+(o.clean.length?`<br>${ltKey("var(--ok)")}${esc(t("lt_b_t_clean",{d:o.clean.map(ltDm).join(", ")}))}`:"");
+    if(ev) ltTip(ev,h); else { const r=svg.getBoundingClientRect(); ltTip({clientX:r.left+(x0+x1)/2*r.width/w,clientY:r.top+mt*r.height/H+20},h); } };
+  const hide=()=>{ band.style.visibility="hidden"; ltTipHide(); };
+  hit.addEventListener("pointermove",e=>{ const di=(ltSvgX(svg,e,w)-ml)/pw*NN; let i=months.findIndex(o=>di>=o.i0&&di<o.i1); if(i<0) i=di<0?0:months.length-1; show(i,e); });
+  hit.addEventListener("pointerleave",hide); hit.addEventListener("blur",hide); hit.addEventListener("focus",()=>show(ki));
+  hit.addEventListener("keydown",e=>{ const k=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0; if(k){ e.preventDefault(); show(ki+k); } });
+}
+
+// ---- "Pellets bought in earlier years" (Settings → Pellets & ash): a kg number per season, each saved at once like
+// the other fields (pellets.earlier {"<year the season starts>": kg}; empty removes it). The cards above spread them.
+function ltSeasonNow(){ if(LTD) return LTD.season; const d=new Date(); return d.getMonth()>=6?d.getFullYear():d.getFullYear()-1; }
+function ltEarlyHTML(){
+  const cur=ltSeasonNow(), e=(((SETS&&SETS.settings)||{}).pellets||{}).earlier||{}, first=LTD&&LTD.first;
+  const row=y=>{ const k="earlier."+y, m=F_MSG[k], v=e[y]!=null?e[y]:"";
+    return `<div class="f-row"><div class="f-t"><b>${esc(ltSn(y))}</b>${y===cur?`<span>${esc(t("lt_f_cur",{d:ltDm(first)}))}</span>`:""}`
+      +`<span class="f-msg${m?(m.ok?" ok":" bad"):""}" data-fmsg="${k}" role="status">${m?esc(m.text):""}</span></div>`
+      +`<div class="f-c"><input class="inp${m&&!m.ok?" bad":""}" data-ltearly="${y}" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="${esc(t("lt_f_h")+" "+ltSn(y))}" value="${esc(m&&!m.ok&&m.raw!=null?m.raw:String(v))}"><span class="f-u">kg</span></div></div>`; };
+  // the season the monitor began in counts too (only its days before the monitor), then the 10 seasons before
+  const ys=(first&&first>cur+"-07-01"?[cur]:[]).concat(Array.from({length:10},(_,i)=>cur-1-i)), near=ys.slice(0,ys.length-5), far=ys.slice(ys.length-5);
+  const open=ST_OPEN.ltearly||far.some(y=>e[y]!=null);
+  return `<div class="card" id="ltEarly"><div class="f-t"><b>${esc(t("lt_f_h"))}</b><span>${esc(t("lt_f_s"))}</span></div>${near.map(row).join("")}
+    <details class="f-more" data-fold="ltearly" style="margin-top:6px"${open?" open":""}><summary>${esc(t("lt_f_more"))}</summary>${far.map(row).join("")}</details></div>`;
+}
+document.addEventListener("change",async e=>{
+  const el=e.target; if(!el.dataset||el.dataset.ltearly==null) return;
+  const y=el.dataset.ltearly, key="earlier."+y, s=String(el.value||"").trim(), n=s===""?null:numTyped(s);
+  if(s!==""&&!(Number.isInteger(n)&&n>=1&&n<=30000)){ fMsg(key,{ok:false,text:t("lt_f_err"),raw:el.value}); el.classList.add("bad"); return; }
+  el.classList.remove("bad"); el.value=n==null?"":String(n);
+  const was=((((SETS&&SETS.settings)||{}).pellets||{}).earlier||{})[y];
+  if((was==null?null:was)===n){ fMsg(key,null); return; }
+  let ok=false, rj=null;
+  try{ const r=await api("api/settings",{pellets:{earlier:{[y]:n}}}); ok=r.ok; rj=r.j; if(ok&&r.j&&r.j.settings) SETS=Object.assign({},SETS,{settings:r.j.settings}); }catch(err){}
+  fMsg(key,ok?{ok:true,text:"✓ "+t("st_saved")}:{ok:false,text:saveFail(rj,t("st_e_save")),raw:el.value});
+  if(ok) loadSlow();                          // the Long term cards follow at once
+});
+
 
 // ============================================================ "Share my burner": one picture (PNG, 1080 px wide) for a post
 // Only numbers about the burner itself: no place, names, pellet brand or plan.
@@ -4159,11 +4796,14 @@ async function loadSlow(tick){
     if(TAB==="settings") sp.push(ntLoad().then(setDraw),aboutLoad().then(setDraw));
     // the 24 h history: all of it (thinned) at first and every 3 h, in between only the new rows
     const hr=HIST24&&HIST24.rows, full=!hr||!hr.length||Date.now()-h24At>3*3600000;
-    const [o,g,h,f,n]=await Promise.allSettled([due("opt",TAB==="history"||TAB==="pellets"?1:5)?api("api/optimiser"):skip,
+    // the Long term cards (History) and the earlier-years form (Settings): every 10 min while one of them is open
+    const ltWant=TAB==="history"||TAB==="settings";
+    const [o,g,h,f,n,l]=await Promise.allSettled([due("opt",TAB==="history"||TAB==="pellets"?1:5)?api("api/optimiser"):skip,
       (due("ign",10)||trNew)?api("api/ignitions"):skip,
-      api("history.json?h=24"+(full?"":"&since="+hr[hr.length-1].epoch)),due("fan",10)?api("api/fan"):skip,due("ins",10)?api("api/insights"):skip]);
+      api("history.json?h=24"+(full?"":"&since="+hr[hr.length-1].epoch)),due("fan",10)?api("api/fan"):skip,due("ins",10)?api("api/insights"):skip,
+      ltWant&&(!LTD||due("lt",10))?api("api/longterm"):skip]);
     const ok=x=>x.status==="fulfilled"&&x.value.ok?x.value.j:null;
-    OPT=ok(o)||OPT; IGN=ok(g)||IGN; FAN=ok(f)||FAN; INS=ok(n)||INS;
+    OPT=ok(o)||OPT; IGN=ok(g)||IGN; FAN=ok(f)||FAN; INS=ok(n)||INS; LTD=ok(l)||LTD;
     const hj=ok(h);
     if(hj&&hj.since==null){ HIST24=hj; h24At=Date.now(); }
     else if(hj&&HIST24){ const cut=nowEp()-(HIST24.hours||24)*3600;

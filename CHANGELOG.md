@@ -4,6 +4,15 @@ What changed in each version of the pellet burner monitor. The newest version is
 The version is shown at the bottom of both pages, in Settings → About this monitor and in `/status.json` (`"version"`).
 A release is a git tag like `v1.0.0`; the Pi's auto-update only installs release tags.
 
+## 1.1.0
+
+### New
+- History → **Long term** (Danish: Over tid): three new cards. **Pellets this year** (per month against last season, a click opens the days, or the season added up with a forecast; a weather mark per month and a short list). **The house and the winter** (kg against degree days, one dot per week, a line per season; how this winter compares with a normal one). **The burner's year** (starts, burning hours and minutes to flame per month, with the cleanings).
+- The monitor keeps one small row per day for ever (`data/longterm.jsonl`): kg, starts, burning hours, minutes to flame, failed starts, outside temperature. It survives the 30-day clean-up. The first start fills it from the day files still on disk.
+- The normal winter: with the outside temperature on, the monitor asks Open-Meteo's archive once for about 10 years of daily temperatures at the same rounded place (`data/wx_normal.json`; again at most once a year). Without it the cards say so and leave out "against normal".
+- Settings → Pellets & ash: **Pellets bought in earlier years**, a kg number per season. The cards spread it over the days by the weather and mark those days as estimated. Estimated days never replace measured ones.
+- New route: `GET /api/longterm` (read-only).
+
 ## 1.0.14
 
 ### Fixed

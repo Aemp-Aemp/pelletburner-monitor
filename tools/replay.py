@@ -189,7 +189,21 @@ def prepare_copy(src, work, t_cut, log=print, keep_setup=False):
         d = os.path.join(work, b)
         m = _DAY.search(b)
         day = m.group(1) if m else None
-        if b.endswith(".jsonl"):
+        if b == "longterm.jsonl":                          # the long-term day rows: only the days before the cut
+            with open(p, encoding="utf-8", errors="replace") as fi, open(d, "w", encoding="utf-8") as fo:
+                fo.writelines(line for line in fi if (parse_jsonl_line(line) or {}).get("d", "9") < cut_day)
+        elif b == "wx_normal.json":                        # the 10-year temperatures: none from after the cut
+            try:
+                with open(p, encoding="utf-8") as fh:
+                    wn = json.load(fh)
+            except (OSError, ValueError):
+                continue                                   # a broken file: the replay has no normal winter
+            if isinstance(wn, dict) and isinstance(wn.get("t"), list) and isinstance(wn.get("from"), str):
+                keep = (datetime.date.fromisoformat(cut_day) - datetime.date.fromisoformat(wn["from"])).days
+                wn["t"] = wn["t"][:max(0, keep)]
+            with open(d, "w", encoding="utf-8") as fh:
+                json.dump(wn, fh)
+        elif b.endswith(".jsonl"):
             if day and day > cut_day:
                 continue
             _cut_jsonl(p, d, t_cut)

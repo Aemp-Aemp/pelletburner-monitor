@@ -34,7 +34,7 @@ def check(name, cond, extra=""):
 
 def put(**kw):
     """The updater's file, as pi/pelletpi-update.sh writes it."""
-    d = {"v": 2, "current": "v1.0.0", "latest": "v1.0.0", "available": False, "auto": True, "phase": "idle",
+    d = {"v": 2, "current": "v8.0.0", "latest": "v8.0.0", "available": False, "auto": True, "phase": "idle",
          "code": "uptodate", "why": None, "from": None, "to": None, "result": "", "checked": int(time.time()),
          "previous": None}
     d.update(kw)
@@ -44,23 +44,23 @@ def put(**kw):
     os.utime(os.path.join(TMP, "update.json"), (time.time(), time.time()))    # file times are real; --clock moves ours
 
 
-KEPT = {"version": "v1.0.0", "until": time.time() + 9 * 86400}
+KEPT = {"version": "v8.0.0", "until": time.time() + 9 * 86400}
 STATES = {
     "up-to-date": dict(),
     "no-internet": dict(code="offline"),
-    "new-version-downloading": dict(phase="download", code=None, latest="v1.1.0", available=True, to="v1.1.0", **{"from": "v1.0.0"}),
-    "installing": dict(phase="install", code=None, latest="v1.1.0", available=True, to="v1.1.0", **{"from": "v1.0.0"}),
-    "now-on-new-version": dict(current="v1.1.0", latest="v1.1.0", code="updated", to="v1.1.0", previous=KEPT, **{"from": "v1.0.0"}),
-    "went-back": dict(current="v1.1.0", latest="v1.2.0", available=True, code="rolled_back", why="boiler", to="v1.2.0",
-                      previous=KEPT, **{"from": "v1.1.0"}),
+    "new-version-downloading": dict(phase="download", code=None, latest="v8.1.0", available=True, to="v8.1.0", **{"from": "v8.0.0"}),
+    "installing": dict(phase="install", code=None, latest="v8.1.0", available=True, to="v8.1.0", **{"from": "v8.0.0"}),
+    "now-on-new-version": dict(current="v8.1.0", latest="v8.1.0", code="updated", to="v8.1.0", previous=KEPT, **{"from": "v8.0.0"}),
+    "went-back": dict(current="v8.1.0", latest="v8.2.0", available=True, code="rolled_back", why="boiler", to="v8.2.0",
+                      previous=KEPT, **{"from": "v8.1.0"}),
 }
 WANT = {
     "en": {"up-to-date": "You have the newest version.", "no-internet": "Share internet from your phone",
-           "new-version-downloading": "New version v1.1.0 found", "installing": "Installing v1.1.0 and testing it",
-           "now-on-new-version": "Now on v1.1.0.", "went-back": "v1.2.0 did not work here – went back to v1.1.0. The boiler did not connect again."},
+           "new-version-downloading": "New version v8.1.0 found", "installing": "Installing v8.1.0 and testing it",
+           "now-on-new-version": "Now on v8.1.0.", "went-back": "v8.2.0 did not work here – went back to v8.1.0. The boiler did not connect again."},
     "da": {"up-to-date": "Du har den nyeste version.", "no-internet": "Del internet fra din telefon",
-           "new-version-downloading": "Ny version v1.1.0 fundet", "installing": "Installerer v1.1.0 og afprøver den",
-           "now-on-new-version": "Nu på v1.1.0.", "went-back": "v1.2.0 virkede ikke her – gik tilbage til v1.1.0. Kedlen fik ikke forbindelse igen."},
+           "new-version-downloading": "Ny version v8.1.0 fundet", "installing": "Installerer v8.1.0 og afprøver den",
+           "now-on-new-version": "Nu på v8.1.0.", "went-back": "v8.2.0 virkede ikke her – gik tilbage til v8.1.0. Kedlen fik ikke forbindelse igen."},
 }
 DOWN = {"on": False}
 RUN = "v" + X.MONITOR_VERSION                         # the version that runs (status.json "version")
@@ -125,17 +125,17 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
             check(f"[{lang}] home, {name}: buttons fit the state {btns}", (btns == []) if busy else
                   (btns[0].startswith("check:") and (len(btns) == 2) == (name in ("now-on-new-version", "went-back"))))
             if name in ("now-on-new-version", "went-back"):
-                check(f"[{lang}] home, {name}: Go back names the kept version", btns[1] in ("back:Go back to v1.0.0", "back:Gå tilbage til v1.0.0"))
+                check(f"[{lang}] home, {name}: Go back names the kept version", btns[1] in ("back:Go back to v8.0.0", "back:Gå tilbage til v8.0.0"))
             if lang == "en":
                 shot(pg, "update-card-" + name)
             elif name == "went-back":
                 shot(pg, "update-card-went-back-danish")
         check(f"[{lang}] home: no script errors", not errs, errs[:3])
         foot = pg.evaluate("()=>document.getElementById('updLine').innerText")
-        # 1.0.14: "Version" is the one that runs (status.json), not update.json's "current" (here v1.1.0); the
+        # 1.0.14: "Version" is the one that runs (status.json), not update.json's "current" (here v8.1.0); the
         # result text still names the updater's versions
         check(f"[{lang}] home: the line at the bottom has the running version and the result",
-              foot.startswith("Version " + RUN) and "v1.1.0" in foot and "v1.2.0" in foot, foot)
+              foot.startswith("Version " + RUN) and "v8.1.0" in foot and "v8.2.0" in foot, foot)
         check(f"[{lang}] home: the card says the running version", ("Version " + RUN) in card(pg), card(pg))
 
         if lang == "en":
@@ -153,8 +153,8 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
             os.remove(os.path.join(TMP, "update-request"))             # the updater took it
             put(**STATES["new-version-downloading"])
             pg.wait_for_function("()=>document.getElementById('updState').dataset.key==='ph_download'", timeout=10000)
-            check("progress shows without a reload: downloading", "New version v1.1.0 found" in card(pg))
-            put(phase="waiting", code=None, latest="v1.1.0", to="v1.1.0")
+            check("progress shows without a reload: downloading", "New version v8.1.0 found" in card(pg))
+            put(phase="waiting", code=None, latest="v8.1.0", to="v8.1.0")
             pg.wait_for_function("()=>document.getElementById('updState').dataset.key==='ph_waiting'", timeout=10000)
             check("waiting for the boiler: says so, and that internet is no longer needed",
                   "as soon as the boiler is off or waiting" in card(pg) and "Internet is no longer needed" in card(pg))
@@ -162,20 +162,20 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
             pg.wait_for_function("()=>document.getElementById('updState').dataset.key==='ph_install'", timeout=10000)
             DOWN["on"] = True                                           # the monitor restarts: reads fail
             pg.wait_for_timeout(7000)
-            check("monitor away in the middle: the card keeps the last step", "Installing v1.1.0" in card(pg))
+            check("monitor away in the middle: the card keeps the last step", "Installing v8.1.0" in card(pg))
             put(**STATES["now-on-new-version"])
             DOWN["on"] = False
             pg.wait_for_function("()=>document.getElementById('updState').dataset.key==='updated'", timeout=10000)
-            check("the result shows by itself: Now on v1.1.0", "Now on v1.1.0." in card(pg))
+            check("the result shows by itself: Now on v8.1.0", "Now on v8.1.0." in card(pg))
             with pg.expect_navigation(timeout=15000):                   # the page loads itself again (new version)
                 pass
             pg.wait_for_selector("#updCard button[data-upd=back]", timeout=20000)
-            check("after the page loaded itself again it still says Now on v1.1.0", "Now on v1.1.0." in card(pg))
+            check("after the page loaded itself again it still says Now on v8.1.0", "Now on v8.1.0." in card(pg))
             # ---- Go back asks first
             POSTS.clear()
             pg.click("#updCard button[data-upd=back]")
             pg.wait_for_selector(".sheet .mtext")
-            check("Go back asks first", "Go back to v1.0.0? Settings and history are kept." in pg.inner_text(".sheet .mtext") and not POSTS)
+            check("Go back asks first", "Go back to v8.0.0? Settings and history are kept." in pg.inner_text(".sheet .mtext") and not POSTS)
             pg.click('.sheet [data-a="0"]')
             pg.wait_for_timeout(300)
             check("Cancel sends nothing", not POSTS)
@@ -207,7 +207,7 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
         pc.wait_for_selector("#updCard button[data-upd=back]", timeout=20000)
         check(f"[{lang}] classic: the same card", WANT[lang]["went-back"] in card(pc), card(pc))
         check(f"[{lang}] classic: the card says the running version, not update.json's",
-              ("Version " + RUN) in card(pc) and "Version v1.1.0" not in card(pc), card(pc))
+              ("Version " + RUN) in card(pc) and "Version v8.1.0" not in card(pc), card(pc))
         put()
         os.remove(os.path.join(TMP, "update.json"))
         pc.evaluate("()=>updLoad()")

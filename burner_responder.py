@@ -136,6 +136,7 @@ class Module:
         self.weather = None            # Weather: outside temperature from Open-Meteo (opt-in)
         self.minmode = None            # MinModeWatch: is the boiler's own minimum mode on? (seen from behaviour)
         self.vvb = None               # VvbInput: hot-water tank temperature from the owner's sensor (opt-in)
+        self.longterm = None           # LongTerm: one row per day kept for ever, the Long term cards (read-only)
         self.run_mode_cb = None        # queue_run_mode(cmd, source) when remote start/stop is armed
         self.warnings = collections.deque(maxlen=20)   # recent warnings (schedule, LUX) for the dashboard
         self.recent_events = collections.deque(maxlen=150)   # event log for the dashboard (survives page reloads)
@@ -1027,6 +1028,9 @@ def start_http(mod, port, log, host="127.0.0.1", allowed_hosts=()):
                     return self._json(200, mod.fan.analyse())
                 if path == "/api/ignitions" and mod.ignitions:
                     return self._json(200, mod.ignitions.report())
+                if path == "/api/longterm" and mod.longterm:
+                    # the Long term cards (read-only): worked out here on the web server's thread and cached
+                    return self._json(200, mod.longterm.feed())
                 if path == "/api/weather/find":
                     # place search for the outside temperature (the owner types a town; the PC asks Open-Meteo)
                     import urllib.parse
@@ -1448,6 +1452,8 @@ def main():
     mod.ignitions = F.IgnitionLog(mod.settings, mod.tracker, mod, a.data_dir or None, log)
     mod.vvb = F.VvbInput(mod.settings, log, mod.note_event)
     mod.ash = F.AshPlate(mod.note_event, log, a.data_dir if mod.store else None)
+    import burner_longterm as LT
+    mod.longterm = LT.LongTerm(mod.settings, mod, a.data_dir if mod.store else None, log)
 
     # read-only facts for the Settings page (GET /api/about). Never a secret: only whether a password is set.
     mod.about = {"remote_start": bool(a.allow_remote_start), "keep_days": a.keep_days, "log_max_mb": a.log_max_mb,
@@ -1614,6 +1620,11 @@ def main():
                 mod.weather.tick()
             except Exception as e:
                 log(f"# weather error: {e!r}")
+        if mod.longterm:
+            try:
+                mod.longterm.tick()              # never waits: the work runs on its own threads
+            except Exception as e:
+                log(f"# long term error: {e!r}")
         if insights is not None:
             try:
                 insights.tick()                  # never waits: the run is another process

@@ -22,7 +22,7 @@ import _synth
 
 PATHS = {"status": "/status.json", "settings": "/api/settings", "optimiser": "/api/optimiser",
          "ignitions": "/api/ignitions", "lux": "/api/lux", "fan": "/api/fan", "history": "/history.json?h=1",
-         "insights": "/api/insights"}
+         "insights": "/api/insights", "longterm": "/api/longterm"}
 SKIP_KEYS = {"generated",           # insights.json: the PC's real time when the cards were built
              "topic",               # settings.ntfy.topic: a new random secret each run; never saved in a file
              "cmd_topic",           # settings.ntfy.cmd_topic (phone commands): the same

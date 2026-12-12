@@ -118,6 +118,7 @@
 "pellets":{
 "batches":[],
 "corrections":[],
+"earlier":{},
 "reserve_kg":150,
 "stock":null
 },

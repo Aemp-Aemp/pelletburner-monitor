@@ -4,8 +4,9 @@ day from 2000-01-01, written in the same files as the monitor's data folder. Alw
     make_data(folder, days=3)                    hist-*.jsonl (10 s), events, settings, weather
     make_data(folder, days=3, raw=(2, 5, 10))    also raw-*.jsonl (1 s) for day index 2, 05:00-10:00
     Replay(port, at="08:00")                     the real program on that data, held at 2000-01-03 08:00
+    longterm_demo("full" | "weeks5" | "weeks5_nonormal")   a made-up /api/longterm answer (page tests, guide pictures)
 """
-import datetime, json, os, shutil, socket, subprocess, sys, tempfile, time, urllib.request
+import datetime, json, math, os, random, shutil, socket, subprocess, sys, tempfile, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -137,3 +138,47 @@ class Replay:
             self.p.kill()
         self.log.close()
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+def longterm_demo(kind="full", today="2030-12-08"):
+    """A made-up /api/longterm answer, worked out by the real burner_longterm.build_feed from made-up day rows (a
+    made-up house and weather, far in the future, no place). kind: "full" = two seasons measured, two typed in as
+    bought before the monitor, the normal winter known; "weeks5" = a new monitor with 5 weeks of rows and the normal
+    known; "weeks5_nonormal" = the same, but the normal not fetched yet."""
+    sys.path.insert(0, ROOT)
+    import burner_longterm as LT
+    rnd = random.Random(20301107)
+    t_end = datetime.date.fromisoformat(today)
+    cur = LT.season_of(today)
+    norm_t = lambda n: 8.6 - 8.4 * math.cos(2 * math.pi * (n - 24) / 365)       # a made-up climate
+    normal = []
+    for i in range(366):                         # the average degree days of days spread about 3.3 °C around it
+        m = norm_t(i)
+        normal.append(round(sum(max(0.0, LT.BASE_C - (m + 3.3 * k / 4)) for k in range(-8, 9)) / 17, 2))
+    start = datetime.date(cur - 3, 7, 1)
+    first = (t_end - datetime.timedelta(days=35)) if kind.startswith("weeks5") else datetime.date(cur - 1, 7, 1)
+    temps, rows, wob, flame = {}, {}, 0.0, 3.6
+    cleanings = [(first + datetime.timedelta(days=n)).isoformat() for n in ((90, 210, 330, 455, 520) if kind == "full" else (20,))]
+    d = start
+    while d < t_end:
+        day, n = d.isoformat(), d.timetuple().tm_yday - 1
+        wob = 0.82 * wob + 1.9 * (sum(rnd.random() for _ in range(4)) - 2) / 0.58
+        s = LT.season_of(day)
+        cold = {cur - 1: 1.6, cur: -0.4}.get(s, 0.6)
+        winter = max(0.0, math.cos(2 * math.pi * (n - 24) / 365))
+        t = round(norm_t(n) + wob - cold * winter, 1)
+        temps[day] = t
+        if d >= first:
+            hdd = max(0.0, LT.BASE_C - t)
+            rate = 0.89 if s < cur else 0.81
+            kg = max(0.0, round(1.7 + hdd * rate * (1 + 0.07 * rnd.gauss(0, 1)), 1))
+            if day in cleanings:
+                flame = 3.3
+            flame = min(6.5, flame + 0.012 * kg / 10 + 0.01 * rnd.gauss(0, 1))
+            st = 0 if kg < 0.3 else max(1, round(1 + kg / 4.2 + 0.4 * rnd.gauss(0, 1)))
+            rows[day] = {"v": 1, "d": day, "kg": kg, "rh": 24.0, "h": round(kg / (3.4 * (0.55 + 0.25 * min(1, hdd / 18))), 2),
+                         "st": st, "fail": 1 if rnd.random() < 0.012 else 0, "fl": round(flame, 1) if st else None, "t": t}
+        d += datetime.timedelta(days=1)
+    earlier = {cur - 3: 3750, cur - 2: 3240} if kind == "full" else {}
+    nm = None if kind == "weeks5_nonormal" else normal
+    return LT.build_feed(rows, today, earlier, 1.0, temps.get, nm, "wait" if nm is None else "ok", cleanings)
