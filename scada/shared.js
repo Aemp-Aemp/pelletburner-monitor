@@ -469,11 +469,11 @@ const GR_TXT={
   r_flame:"Time to flame", r_full:"Time to full heat", r_failed:"Starts that did not light", r_power_flame:"Flame at full power",
   r_short:"Short burns (under 30 min)", r_wx:"Pellets against the weather", of:"{a} of {n}", u_wx:"{a} kg at {t} °C",
   v_better:"better", v_worse:"worse", v_same:"the same", v_few:"too few to say", v_batch:"no verdict (new pellets)",
-  v_learning:"learning: {n} of {need} days",
+  v_learning:"learning: {n} of {need} days", v_learn_ok:"learning: enough days, the weather does not explain them yet",
   ch_how:"Better or worse only with at least {need} starts (or days) on each side, when the middle halves of the two sides do not overlap. Medians, so one odd start does not decide it. Starts that did not light and short burns: at least 30 points apart and 3 more.",
   wx_h:"Pellets and the weather", wx_sub:"Each dot is one full day (06:00 to 06:00) · the line is your house",
-  wx_learn:"Learning: {n} of {need} days", wx_spread:"Learning: the days so far had too alike weather ({s} °C apart, needs {need} °C).",
-  wx_fit:"Learning: the days do not follow the weather clearly enough yet.", wx_flat:"Until then: about {a} kg a day on average.",
+  wx_learn:"Learning: {n} of {need} days", wx_learn_ok:"Enough days, but the weather does not explain them clearly yet", wx_spread:"The days so far had too alike weather ({s} °C apart, needs {need} °C).",
+  wx_flat:"Until then: about {a} kg a day on average.",
   wx_off:"Needs the outside temperature: Settings → Outside temperature.",
   wx_learn_how:"A day counts with at least 23 h recorded and some burning. A heating plan change starts again.",
   wx_next:"Next {n} days: about {a} kg", wx_next_r:"Next {n} days: roughly {a} kg", wx_last:"Pellets at home last to about {d}.", wx_buy:"Buy by {d}.",
@@ -496,11 +496,11 @@ const GR_TXT={
   r_flame:"Tid til flamme", r_full:"Tid til fuld varme", r_failed:"Starter, der ikke tændte", r_power_flame:"Flamme ved fuld ydelse",
   r_short:"Korte fyringer (under 30 min)", r_wx:"Piller i forhold til vejret", of:"{a} af {n}", u_wx:"{a} kg ved {t} °C",
   v_better:"bedre", v_worse:"værre", v_same:"det samme", v_few:"for få til at sige", v_batch:"ingen dom (nye piller)",
-  v_learning:"lærer: {n} af {need} dage",
+  v_learning:"lærer: {n} af {need} dage", v_learn_ok:"lærer: nok dage, vejret forklarer dem ikke endnu",
   ch_how:"Bedre eller værre kun med mindst {need} starter (eller dage) på hver side, når de midterste halvdele af de to sider ikke overlapper. Medianer, så én skæv start ikke afgør det. Starter, der ikke tændte, og korte fyringer: mindst 30 procentpoint og 3 flere.",
   wx_h:"Piller og vejret", wx_sub:"Hver prik er ét helt døgn (06:00 til 06:00) · linjen er dit hus",
-  wx_learn:"Lærer: {n} af {need} dage", wx_spread:"Lærer: dagene indtil nu havde for ens vejr ({s} °C imellem, skal være {need} °C).",
-  wx_fit:"Lærer: dagene følger endnu ikke vejret tydeligt nok.", wx_flat:"Indtil da: ca. {a} kg om dagen i snit.",
+  wx_learn:"Lærer: {n} af {need} dage", wx_learn_ok:"Nok dage, men vejret forklarer dem ikke tydeligt endnu", wx_spread:"Dagene indtil nu havde for ens vejr ({s} °C imellem, skal være {need} °C).",
+  wx_flat:"Indtil da: ca. {a} kg om dagen i snit.",
   wx_off:"Kræver udetemperaturen: Indstillinger → Udetemperatur.",
   wx_learn_how:"Et døgn tæller med mindst 23 timers målinger og noget fyring. En ændret varmeplan starter forfra.",
   wx_next:"De næste {n} dage: ca. {a} kg", wx_next_r:"De næste {n} dage: omkring {a} kg", wx_last:"Pillerne derhjemme rækker til ca. {d}.", wx_buy:"Køb senest {d}.",
@@ -514,6 +514,9 @@ const grT=(k,p)=>{ let s=(GR_TXT[LANG]||GR_TXT.en)[k]; if(s==null) s=k; for(cons
 const clParts=w=>(w||[]).map(x=>grT("cl_"+x)).join(", ");
 const chParts=c=>(c.parts||[]).map(p=>p.k==="cfg"?ccChange(p):p.k==="batch"?grT("ch_p_batch",{n:p.name})
   :p.what&&p.what.length?grT("ch_p_cleaned",{w:clParts(p.what)}):grT("ch_p_clean")).join(", ");
+// "learning: 6 of 14 days" only while days are missing; with enough days the server says why it is not clear yet
+const wxFew=o=>o.why?o.why==="days":o.n<o.need;
+const chVerdict=r=>r.v!=="learning"?grT("v_"+r.v):wxFew(r)?grT("v_learning",{n:r.n,need:r.need}):grT("v_learn_ok");
 let CH_PICK=null, CH_ARGS=null;            // the change picked (its time), and what was drawn last (for the picker)
 function chDraw(el,ch,wx,c){
   CH_ARGS=[el&&el.id,ch,wx,c];
@@ -530,10 +533,10 @@ function chDraw(el,ch,wx,c){
     if(r.k==="wx") return r.v==="learning"?["–","–"]:[r.before!=null?grT("u_wx",{a:fmt(r.before,1),t:r.ref_c||0}):"–",r.after!=null?grT("u_wx",{a:fmt(r.after,1),t:r.ref_c||0}):"–"];
     const u=r.k==="power_flame"?"":" min", d=r.k==="flame"?1:0; return [r.before!=null?fmt(r.before,d)+u:"–",r.after!=null?fmt(r.after,d)+u:"–"]; };
   const vcol={better:c.ok,worse:c.warn}, td=`padding:6px 8px 6px 0;border-top:1px solid ${c.grid};text-align:left;vertical-align:top`;
-  const rows=C.rows.map(r=>{ const [b,a]=val(r), vt=r.v==="learning"?grT("v_learning",{n:r.n,need:r.need}):grT("v_"+r.v);
+  const rows=C.rows.map(r=>{ const [b,a]=val(r), vt=chVerdict(r);
     return `<tr class="chRow" data-k="${r.k}" data-v="${r.v}"><td style="${td}">${esc(grT("r_"+r.k))}</td><td style="${td};white-space:nowrap">${esc(b)}</td><td style="${td};white-space:nowrap"><b>${esc(a)}</b></td><td style="${td};color:${vcol[r.v]||c.dim}"><span aria-hidden="true">●</span> ${esc(vt)}</td></tr>`; }).join("");
   // a phone: one stacked block per row (name, then before → after and the verdict), no narrow columns
-  const narrow=grW(el)<480, rowsN=C.rows.map(r=>{ const [b,a]=val(r), vt=r.v==="learning"?grT("v_learning",{n:r.n,need:r.need}):grT("v_"+r.v);
+  const narrow=grW(el)<480, rowsN=C.rows.map(r=>{ const [b,a]=val(r), vt=chVerdict(r);
     return `<div class="chRow" data-k="${r.k}" data-v="${r.v}" style="padding:7px 0;border-top:1px solid ${c.grid}"><b style="font-weight:600">${esc(grT("r_"+r.k))}</b><br>
       <span style="color:${c.dim}">${esc(grT("c_b"))}</span> ${esc(b)} <span style="color:${c.dim}">→ ${esc(grT("c_a"))}</span> <b>${esc(a)}</b> · <span style="color:${vcol[r.v]||c.dim}">${esc(vt)}</span></div>`; }).join("");
   el.innerHTML=`${c.head(grT("ch_h"),grT("ch_sub"))}${pick}
@@ -577,8 +580,8 @@ function pwDraw(el,wx,stock,c,on,w){
   const old=w&&w.enabled&&w.age_min!=null&&w.age_min>1440?(w.at||(Date.now()/1000-w.age_min*60)):0;
   const stale=old?`<p id="wxStale" style="margin:8px 0 0;font-weight:600">${esc(grT("wx_stale",{d:dmon(old)}))}</p>`:"";
   if(!wx.learned){
-    const why=wx.why==="spread"?grT("wx_spread",{s:fmt(wx.spread,1),need:fmt(wx.need_spread,0)}):wx.why==="fit"?grT("wx_fit"):"";
-    el.innerHTML=`${head}<div id="wxLearn" style="margin-top:10px;font-size:17px;font-weight:650;color:${c.dim}">${esc(grT("wx_learn",{n:wx.n,need:wx.need}))}</div>
+    const few=wxFew(wx), why=!few&&wx.why==="spread"?grT("wx_spread",{s:fmt(wx.spread,1),need:fmt(wx.need_spread,0)}):"";
+    el.innerHTML=`${head}<div id="wxLearn" style="margin-top:10px;font-size:17px;font-weight:650;color:${c.dim}">${esc(few?grT("wx_learn",{n:wx.n,need:wx.need}):grT("wx_learn_ok"))}</div>
       ${stale}${why?`<p style="margin:6px 0 0">${esc(why)}</p>`:""}${wx.flat!=null?`<p style="margin:6px 0 0">${esc(grT("wx_flat",{a:fmt(wx.flat,1)}))}</p>`:""}
       <p style="margin:6px 0 0;color:${c.dim};font-size:13px">${esc(on===false&&!wx.n?grT("wx_off"):grT("wx_learn_how"))}</p>`;
     return; }

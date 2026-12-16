@@ -4,6 +4,29 @@ What changed in each version of the pellet burner monitor. The newest version is
 The version is shown at the bottom of both pages, in Settings → About this monitor and in `/status.json` (`"version"`).
 A release is a git tag like `v1.0.0`; the Pi's auto-update only installs release tags.
 
+## 1.1.1
+
+### Fixed
+- An update now refreshes everything the monitor put on the Pi: `pi_health.py` (so the 1.0.13 fix for a full journal reaches Pis installed earlier), its timer, the journal limits, the setup hotspot's service and port 80. A timer or port 80 the owner turned off stays off.
+- The ash bin alert (and the other one-time alerts: cleaning, silo low, ash plate, Pi disk / power / heat, weak Wi-Fi) is kept when the Pi is offline and sent when the internet is back (only the newest of each kind, never at the cost of a kept alarm, and not when it is over by then: bin emptied, silo filled, the Pi fine again, or a Pi / Wi-Fi one a day old). Before, it was lost for good.
+- Phone commands: the listener tries again within seconds when the internet comes back, and after a stream that worked (ntfy's "open", or 30 s open); it waits at most 2 minutes between tries, 12 minutes when the server refuses (429 / 403 / 404). One log line per outage, plus one "listening again".
+- Phone commands: a `status` sent up to 5 minutes before a restart or update is still answered (once). Start and stop keep the strict rule. Each command received and each answer sent is logged (never the code or PIN).
+- Alerts: the "new try in ..." lines are quiet during an outage.
+- Heating plan: the low-power stop is no longer delayed by 1 % blips. A reading 1 % over "stop at" keeps the 2-minute wait going; it starts over only after a minute above that. The stop itself needs a reading at or below "stop at"; /classic says "just above" (no countdown) while it is over the limit.
+- Wi-Fi watchdog: after the first hour without Wi-Fi it reconnects every 15 minutes and turns the radio off/on every 2 hours (was every 3 and 20 minutes for days). While NetworkManager is joining by itself it waits, and acts only after 5 such runs in a row (stuck).
+- Wi-Fi watchdog log: the lost / back events are kept; the repeated reconnect lines are trimmed first.
+- Setup hotspot: when it could not start (the Wi-Fi radio busy), it tries again after 3 minutes, not 10 or 20.
+- Setup hotspot during a long outage: 10 minutes on, 20 off (was 5 minutes in about 65). After a power cycle without network it opens within 10 minutes (about 20 when the old Wi-Fi is in range but refuses the Pi).
+- **The house and the winter:** with only cold days (a first season that began in November) the line no longer guesses hot water far outside the data (it said 7.5 kg a day). The line finds its own hot water only with mild days (under 6 degree days, at least 3) as well as cold ones; until then (or when its hot water had to be kept within limits) it uses about 1.5 kg a day (or the summer days' mean) and says it is **rough**: hot water "not known yet", "On pace for" and "In a normal winter" rounded to 100 kg and marked rough. Hot water is never more than 4 kg a day, nor (with 3 or more mild days) the second-lowest kg of a mild day. The card says the days were too alike in temperature and what it still needs (mild or cold days); a rough line of last season is marked rough and not compared. One odd day no longer swings the line (median slopes).
+- "Pellets and the weather" and "Did the change help?" (/home and /classic) no longer say "Learning: 18 of 14 days": with enough days they say the weather does not explain them clearly yet.
+- The ash bin over full says "Full since about <date>: empty it" instead of "Full around <today>" moving along every day.
+- Phone: a tap on the Long term charts (days, added up, the house, the burner) shows the item under the finger; a tap elsewhere hides it.
+- "No outside temperature for 1 of these days" no longer counts today (it has no daily mean yet).
+- The burner card's "I cleaned the burner" hint points to History (Burner health), not Pellets & ash.
+- An older month the monitor only measured in part says "November 2026: 142 kg in 15 days (from 11 Nov)", not "so far" ("from <day>" only when it began after the 1st).
+- Small things: the minutes-to-flame view shows "earlier" only with earlier months and draws the cleaning dot at the top; a week on its line says "on its season's line"; the burner's month bars mark this month "so far"; the section line drops "kg only"; the day tip reads "2026: 13 kg"; the normal winter says "not fetched yet", "being fetched now" or "could not be fetched yet" (new `nstate` values `busy` and `err`) instead of always "needs internet once".
+
+
 ## 1.1.0
 
 ### New

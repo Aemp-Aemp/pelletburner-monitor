@@ -2537,7 +2537,10 @@ class Optimiser:
             per_day = ash / days
             out["per_day"] = round(per_day, 3)
             if cap and per_day > 0:
-                out["full_at"] = round(time.time() + max(0.0, cap - ash) / per_day * 86400)
+                if ash >= cap:                             # already over full: when it got full, not "today" every day
+                    out["full_at"], out["over"] = round(at + cap / per_day * 86400), True
+                else:
+                    out["full_at"] = round(time.time() + (cap - ash) / per_day * 86400)
         return out
 
     def health(self, days=None):
@@ -3339,7 +3342,8 @@ def wx_row(wx, lo, t, hi):
     change times, on the fit's own plan). Values are "kg a day at ref_c": the line at the reference temperature
     (0 °C, or the nearest learned one) plus the middle of how far the days were from the line."""
     if not wx or not wx.get("learned"):
-        return {"k": "wx", "v": "learning", "n": (wx or {}).get("n", 0), "need": WX_NEED}
+        # why: "days" (too few yet), "spread" (the weather too alike) or "fit" (no clear line): the page says which
+        return {"k": "wx", "v": "learning", "n": (wx or {}).get("n", 0), "need": WX_NEED, "why": (wx or {}).get("why") or "days"}
     fit = {"a": wx["a"], "b": wx["b"]}
     at = wx_kg(fit, wx.get("ref_c", 0))
     pts = [{"day": p[0], "p": p} for p in wx["pts"]]
@@ -3674,12 +3678,15 @@ class WarmMode:
     HEAT_K = 1.5          # minutes per °C after RUNNING; learned
     WARM_BELOW_C = 5      # "warm" = setpoint - 5 °C (the last degrees come slowly while the boiler turns down)
     LEAD_MIN, LEAD_MAX = 15, 90
+    LOW_TOL = 1           # % above STOP AT that still counts as low power (the power wavers by 1 % at the limit)
+    LOW_RESET_S = 60      # the low-power wait starts over only after this long above STOP AT + LOW_TOL
 
     def __init__(self, settings, tracker, mod, send, log, emit):
         self.settings, self.tracker, self.mod, self.send, self.log, self.emit = settings, tracker, mod, send, log, emit
         self._born = time.time()       # rows saved before this are from before the (re)start
         self.low_since = None          # RUNNING at/below STOP AT since
-        self.rest_since = None         # we stopped it at
+        self.high_since = None         # ... and back above STOP AT + LOW_TOL since (the wait starts over after LOW_RESET_S)
+        self.rest_since = None        # we stopped it at
         self.stopped_at = None         # last time the burner was seen stopping (any cause), for the keep min-off
         # period start already served; kept in settings, so a program restart inside the window never starts it again
         try:
@@ -4105,17 +4112,36 @@ class WarmMode:
                 self.low_since = None
                 return self._set("running", "burning normally")
             limit = self.burn_stop or w["stop_pct"]          # this burn's own limit (from its period), else the normal one
-            if pw is not None and pw <= limit:
-                self.low_since = self.low_since or mono
-                if mono - self.low_since >= w["stop_after_min"] * 60 and (not self.stop_sent_t or mono - self.stop_sent_t > 120):
-                    self.stop_sent_t = mono
-                    self.rest_since = now
-                    self.send("stop", "warm mode (low power)")
-                    self._did("stop", f"power {pw:.0f} % for {w['stop_after_min']} min (stop at {limit} %)")
+            if pw is None:
+                self.low_since = None
+                return self._set("running", "burning normally")
+            # 1.1.1: the power wavers by 1 % at the limit (35 <-> 36 %). The wait starts at a reading at/below the
+            # limit; it starts over only after the power was above limit + LOW_TOL for LOW_RESET_S in a row. The stop
+            # itself needs a reading at/below the limit, so a burner that is turning up again is never stopped.
+            if self.low_since is None:
+                if pw <= limit:
+                    self.low_since, self.high_since = mono, None
+            elif pw > limit + self.LOW_TOL:
+                self.high_since = self.high_since or mono
+                if mono - self.high_since >= self.LOW_RESET_S:
+                    self.low_since = self.high_since = None
+            else:
+                self.high_since = None
+            if self.low_since is not None:
+                left = max(0, round(w["stop_after_min"] * 60 - (mono - self.low_since)))
+                if pw <= limit and not left:
+                    if not self.stop_sent_t or mono - self.stop_sent_t > 120:
+                        self.stop_sent_t = mono
+                        self.rest_since = now
+                        self.send("stop", "warm mode (low power)")
+                        self._did("stop", f"power {pw:.0f} % for {w['stop_after_min']} min (stop at {limit} %)")
                     return self._set("stopping", "low power: stop sent, the house may cool down")
-                return self._set("low", f"power {pw:.0f} % at/below {limit} %",
-                                 left=max(0, round(w["stop_after_min"] * 60 - (mono - self.low_since))))
-            self.low_since = None
+                if pw > limit:                       # just above the limit (within the tolerance, or not for long):
+                    # the wait goes on, but the stop needs the power at/below the limit again: no countdown here
+                    return self._set("low", f"power {pw:.0f} %, just above {limit} %: stops only when it is "
+                                     f"at or below {limit} % again", pw=round(pw), lim=limit, above=True)
+                return self._set("low", f"power {pw:.0f} % at or below {limit} %: stop in about {max(1, round(left / 60))} min",
+                                 left=left, pw=round(pw), lim=limit)
             return self._set("running", "burning normally")
         self.low_since = None
         if st in (2, 3, 5, 7):

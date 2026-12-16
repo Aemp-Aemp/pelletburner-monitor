@@ -198,6 +198,33 @@ try:
     check("old queue from 1.0.12: 7 daily summaries, 1 sent", n.flush() and len(be.sent) == 2
           and sum("day 6" in x["body"] for x in be.sent) == 1 and not any("day 5" in x["body"] for x in be.sent))
 
+    # ---------------------------------------------------------------- reminders: one per kind, dropped first, over -> not sent
+    d, st, be, n = make()
+    now_ = time.time()
+    n._keep({"key": "alarm", "title": "A", "body": "a", "at": now_, "rk": "alarm"})
+    for i in range(3):
+        n._keep({"key": "ash_bin", "title": f"Ash {i}", "body": "b", "at": now_ + i, "rk": "ash_bin"})
+    check("a newer kept reminder replaces the older one of its kind",
+          [x["title"] for x in n.pending()] == ["A", "Ash 2"])
+    for i in range(N.PENDING_MAX):
+        n._keep({"key": "pi_disk" if i % 2 else "pi_hot", "title": f"P{i}", "body": "p", "at": now_, "rk": f"pi{i}"})
+    for i in range(5):
+        n._keep({"key": "link_lost", "title": f"L{i}", "body": "l", "at": now_ + 10 + i, "rk": f"link{i}"})
+    keys = [x["key"] for x in n.pending()]
+    check("full: reminders go first, never the alarm or 'no contact'", len(keys) == N.PENDING_MAX
+          and keys.count("alarm") == 1 and keys.count("link_lost") == 5)
+    # at sending: the bin was emptied since, the silo filled, the Pi is fine again, a Wi-Fi one is a day old
+    d, st, be, n = make()
+    st.set_internal("ash", "emptied_at", now_ - 100)
+    n.state["ash_bin_for"] = now_ - 5000                 # told for an earlier emptying
+    n.state["silo_armed"] = True                         # filled since the silo reminder
+    n.pi_on = {"pi_hot", "net_weak"}
+    for k, at in (("ash_bin", now_), ("silo_low", now_), ("pi_disk", now_), ("pi_hot", now_), ("net_weak", now_ - 2 * 86400),
+                  ("alarm", now_)):
+        n._keep({"key": k, "title": k, "body": k, "at": at, "rk": k})
+    check("flush: reminders that are over are dropped, the rest sent", n.flush()
+          and [x["title"] for x in be.sent] == ["pi_hot", "alarm"] and not n.pending())
+
     # ---------------------------------------------------------------- one 'failed' log line per outage
     d, st, be, n = make()
     be.down = True

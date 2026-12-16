@@ -213,6 +213,10 @@ check("D: 20 days but only 2 °C apart -> learning (spread)", not wx["learned"] 
 sums, wd = house(20, noise=4.0, slope=0.1)
 wx = F.weather_fit(sums, wd)
 check("D: days that do not follow the weather -> learning (fit)", not wx["learned"] and wx["why"] == "fit", wx.get("r2"))
+wr = F.wx_row(wx, 0, 1, 2)
+check("D: the change row passes why it is still learning (enough days, no clear line)", wr["v"] == "learning"
+      and wr["why"] == "fit" and wr["n"] >= wr["need"], wr)
+check("D: ... and 'days' while days are missing", F.wx_row(F.weather_fit(*house(10)), 0, 1, 2)["why"] == "days")
 sums, wd = house(30, temps=[t / 1.0 for t in range(-5, 13)], noise=0.2)
 wx = F.weather_fit(sums, wd)
 # the made-up kg are per calendar day; a pellets day mixes 3/4 of one day and 1/4 of the next with 18/24 + 6/24 of
@@ -312,6 +316,8 @@ if sync_playwright:
     WXL["pts"][-1][0] = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
     CH = json.dumps(F.change_help(recs, days, wx=WXL, now=now))
     WXN = F.weather_fit(sums[:7], wd, flat=9.6)
+    WXF = F.weather_fit(*house(20, noise=4.0, slope=0.1), flat=9.6)       # enough days, no clear line yet
+    CHF = json.dumps(F.change_help(recs, days, wx=WXF, now=now))
     SET = """(a)=>{ CH_PICK=null;
       if(typeof renderHistory==="function"){ OPT=Object.assign({},OPT||{},{change:a.ch,wx:a.wx}); renderHistory(); renderPellets(); }
       else renderOpt(Object.assign({},lastOptR||{},{change:a.ch,wx:a.wx}));
@@ -348,6 +354,28 @@ if sync_playwright:
             check(f"{tag} /home Pellets: learning n of 14 days, the flat average", ("6 of 14" in g3["wx"] or "6 af 14" in g3["wx"])
                   and g3["bars"] == 0, g3["wx"])
             check(f"{tag} fits the screen", not g["wide"] and not g2["wide"] and not g3["wide"])
+            g4 = pg.evaluate(SET, {"ch": json.loads(CHF), "wx": WXF})
+            ok_ = "Enough days, but the weather" if lang == "en" else "Nok dage, men vejret"
+            check(f"{tag} /home Pellets: enough days but no clear line says so, never '20 of 14'", ok_ in g4["wx"]
+                  and " of 14" not in g4["wx"] and " af 14" not in g4["wx"], g4["wx"][:160])
+            NOWX = """(gap)=>{ const ds=[]; for(let i=5;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); ds.push(dayKey(d)); }
+              const wd={}; ds.slice(0,-1).forEach((d,i)=>{ if(!(gap&&i===1)) wd[d]=3+i; });     // today has no daily mean yet
+              OPT=Object.assign({},OPT,{days:ds.map(d=>({day:d,fuel_kg:9,starts:3,short_burns:0})),per_day:{kg:9,starts:3}});
+              S=Object.assign({},S,{weather:Object.assign({},S&&S.weather,{enabled:true,days:wd})}); renderPellets();
+              const e=document.querySelector('#ppdNoWx'); return e?e.textContent:''; }"""
+            nw0, nw1 = pg.evaluate(NOWX, False), pg.evaluate(NOWX, True)
+            check(f"{tag} /home Pellets per day: today (no daily mean yet) is not counted as a day without temperature",
+                  nw0 == "" and (" 1 " in nw1), (nw0, nw1))
+            ash = pg.evaluate("[ashDueHTML({full_at:nowEp()-8*86400,over:true},true),ashDueHTML({full_at:nowEp()+9*86400},true)]")
+            want = ("Full since about", "Full around") if lang == "en" else ("Fuld siden ca.", "Fuld omkring")
+            check(f"{tag} ash bin over full: 'full since about <date>', else 'full around <date>'",
+                  want[0] in ash[0] and want[1] not in ash[0] and want[1] in ash[1], ash)
+            pg.evaluate("location.hash='#history'")
+            pg.wait_for_timeout(400)
+            g4 = pg.evaluate(SET, {"ch": json.loads(CHF), "wx": WXF})
+            check(f"{tag} /home 'Did the change help?': the weather row says enough days, not '20 of 14'",
+                  ("enough days" in g4["wxrow"] or "nok dage" in g4["wxrow"]) and " of 14" not in g4["wxrow"]
+                  and " af 14" not in g4["wxrow"], g4["wxrow"])
             yday = pg.evaluate("(()=>{ const y=new Date(); y.setDate(y.getDate()-1); return y.getFullYear()+'-'+String(y.getMonth()+1).padStart(2,'0')+'-'+String(y.getDate()).padStart(2,'0'); })()")
             ydx = dict(WXL, pts=[list(p) for p in WXL["pts"]])
             ydx["pts"][-1][0] = yday                   # the page's own yesterday (a replay may run on another clock)
@@ -372,6 +400,10 @@ if sync_playwright:
             pg.wait_for_timeout(2500)
             g = pg.evaluate(SET, {"ch": json.loads(CH), "wx": WXL})
             check(f"[{lang}] /classic Analysis: the change graph", g["rows"] == 6 and g["dots"] == 20, g)
+            g = pg.evaluate(SET, {"ch": json.loads(CHF), "wx": WXF})
+            check(f"[{lang}] /classic Analysis: enough days but no clear line, never '20 of 14'",
+                  ("enough days" in g["wxrow"] or "nok dage" in g["wxrow"]) and " of 14" not in g["wxrow"] + g["wx"]
+                  and " af 14" not in g["wxrow"] + g["wx"], (g["wxrow"], g["wx"][:120]))
             ctx.close()
         br.close()
     check("browser: no errors", not errs, errs[:3])

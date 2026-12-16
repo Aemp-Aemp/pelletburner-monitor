@@ -101,7 +101,22 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
                         check(f"{tag} 5 weeks: last season's total is 'not known' with a way to type it in",
                               pg.evaluate("!!document.querySelector('#ltPel a[href=\"#settings/pellets\"]')"))
                         if kind == "weeks5_nonormal":
-                            check(f"{tag} no normal yet: it says so plainly", "internet" in at["txt"][0] and "internet" in at["txt"][1])
+                            nn = {"en": "not fetched yet", "da": "ikke hentet endnu"}[lang]
+                            check(f"{tag} no normal yet: it says so plainly", nn in at["txt"][0] and nn in at["txt"][1])
+                        # 5 weeks of November and December: every heating day cold, so the house's line is rough
+                        rough, hot = {"en": ("Rough so far", "(rough)", "needs some mild days"),
+                                      "da": ("Groft indtil nu", "(groft)", "kræver nogle milde dage")}[lang], at["txt"][1]
+                        check(f"{tag} 5 weeks, all cold: the house's line says it is rough, no hot-water number",
+                              rough[0] in at["head"][1] and rough[2] in hot and "kg a day" not in hot and "kg om dagen" not in hot)
+                        if kind == "weeks5":
+                            check(f"{tag} 5 weeks: 'on pace for' and the normal winter are marked rough",
+                                  at["txt"][0].count(rough[1]) >= 1 and rough[1] in hot)
+                    if kind == "full":
+                        check(f"{tag} full data: a line with mild and cold days is not rough, hot water shown",
+                              "Rough" not in at["head"][1] and "Groft" not in at["head"][1]
+                              and ("kg a day" in at["txt"][1] or "kg om dagen" in at["txt"][1]))
+                    check(f"{tag} the section line has no unclear 'kg only'", pg.evaluate(
+                        "!/kg only|kun kg/.test(document.querySelector('#ltSec').innerText)"))
                     if theme == "light" and lang == "en":
                         # the switches: added up, then a month's days and back; the burner's three views
                         pg.click("#ltPel [data-ltmode=total]")
@@ -126,12 +141,26 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
                             check(f"{tag} back to all months", pg.evaluate("document.querySelectorAll('#ltNav .lt-btn').length") == 0)
                         else:
                             check(f"{tag} the months can be clicked", False)
+                        if kind != "full":            # the monitor began 3 Nov: November is a part month, but not "so far"
+                            pg.locator("#ltPel svg.lt-chart rect[role=button][aria-label^='November']").click()
+                            pg.wait_for_timeout(150)
+                            h = pg.evaluate("document.querySelector('#ltPelHead').textContent")
+                            check(f"{tag} a finished part month says from which day, not 'so far' ({h})", "(from 3 Nov)" in h and "so far" not in h)
+                            pg.click("#ltNav .lt-btn")
+                            pg.wait_for_timeout(150)
                         for bm in ("hours", "flame", "starts"):
                             pg.click(f"#ltBurn [data-ltbm={bm}]")
                             pg.wait_for_timeout(120)
                             r = pg.evaluate("({s:document.querySelectorAll('#ltBurn svg.lt-chart').length+document.querySelectorAll('#ltBurn .lt-empty').length,"
-                                            "w:document.documentElement.scrollWidth>window.innerWidth+1})")
+                                            "w:document.documentElement.scrollWidth>window.innerWidth+1,leg:document.querySelector('#ltBurnLeg').innerText,"
+                                            "cy:[...document.querySelectorAll('#ltBurn .ltClean')].map(c=>+c.getAttribute('cy')),"
+                                            "sofar:document.querySelectorAll('#ltBurn .ltBmSoFar').length})")
                             check(f"{tag} the burner's year: {bm}", r["s"] == 1 and not r["w"])
+                            if bm == "flame":
+                                check(f"{tag} minutes to flame: 'earlier' only with earlier months; the cleaning dot at the top, not on a minutes line",
+                                      bool(("earlier" in r["leg"]) == (kind == "full") and r["cy"] and all(c == 22 for c in r["cy"])) or print(r))
+                            if bm == "starts" and view == "desktop":
+                                check(f"{tag} the burner's month bars: 'so far' on this month", r["sofar"] == 1 or bool(print(r)))
                             if SHOTS and bm == "flame":
                                 shot(pg, "#ltBurn", os.path.join(SHOTS, f"burner-flame-{kind}-{view}.png"))
                         # a hover tip on the month bars
@@ -148,6 +177,104 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
                     check(f"{tag} the page sends nothing on its own" + (f" {blocked[:2]}" if blocked else ""), not blocked)
                     pg.close()
                     ctx.close()
+    # ---- a phone (touch): a tap shows the item under the finger, a second tap another one, a tap elsewhere hides it
+    TIP = "(()=>{const e=document.querySelector('.lt-tip');return e&&e.style.display==='block'?e.textContent:''})()"
+    for lang in ("en", "da"):
+        ctx = br.new_context(locale="da-DK" if lang == "da" else "en-GB", viewport=VIEWS["phone"], has_touch=True, is_mobile=True,
+                             device_scale_factor=1)
+        ctx.add_init_script(f"try{{localStorage.setItem('burner_lang','{lang}');}}catch(e){{}}")
+        ctx.route("**/*", lambda route, _req=None: route.continue_() if route.request.method == "GET" and route.request.url.startswith(rp.base + "/") else route.abort())
+        ctx.route("**/api/longterm", lambda route, _req=None: route.fulfill(status=200, content_type="application/json", body=json.dumps(DATA["full"])))
+        pg, errs = ctx.new_page(), []
+        pg.on("pageerror", lambda x, e=errs: e.append(str(x)))
+        pg.goto(f"{rp.base}/home?replaybanner=0#history", wait_until="load")
+        pg.wait_for_selector("#ltBurn svg.lt-chart", timeout=20000)
+        pg.wait_for_timeout(300)
+        tag = f"[touch {lang}]"
+
+        def tap(sel, fx, fy=0.5):
+            el = pg.locator(sel)
+            el.scroll_into_view_if_needed()
+            bb = el.bounding_box()
+            pg.touchscreen.tap(bb["x"] + bb["width"] * fx, bb["y"] + bb["height"] * fy)
+            pg.wait_for_timeout(250)
+            return pg.evaluate(TIP)
+        first = DATA["full"]["first"]                 # the burner's months start at the data's first month
+        m0 = pg.evaluate(f"ltMonY({int(first[:4])},{int(first[5:7]) - 1})")
+        t1 = tap("#ltBurn .lt-hit", 0.02)
+        check(f"{tag} burner: a tap near the left shows the first month, not the last ({t1[:30]})", t1.startswith(m0))
+        t2 = tap("#ltBurn .lt-hit", 0.97)
+        check(f"{tag} burner: a second tap shows the month under it ({t2[:30]})", t2 and not t2.startswith(m0))
+        tap("#ltSec", 0.5)
+        check(f"{tag} burner: a tap elsewhere hides the tip", pg.evaluate(TIP) == ""
+              and pg.evaluate("document.querySelector('#ltBurn svg rect[rx]').style.visibility") == "hidden")
+        # a month's days: tap near day 5, then near day 25
+        pg.locator("#ltPel svg.lt-chart rect[role=button][aria-label^='" + pg.evaluate("ltMonY(+LTX.yday.slice(0,4),+LTX.yday.slice(5,7)-1)") + "']").click()
+        pg.wait_for_timeout(200)
+        nd = pg.evaluate("new Date(+LTX.yday.slice(0,4),+LTX.yday.slice(5,7),0).getDate()")
+        bb = pg.locator("#ltPel .lt-hit").bounding_box()
+        svgw = pg.evaluate("document.querySelector('#ltPel svg.lt-chart').getBoundingClientRect().width")
+        # the hit area runs from 8 px before day 1 to 8 px after the last day (in the chart's own units = px here)
+        fx = lambda d: (8 + (d - 1) / (nd - 1) * (bb["width"] - 16)) / bb["width"]
+        d5 = tap("#ltPel .lt-hit", fx(5), 0.4)
+        check(f"{tag} days: a tap on day 5 shows day 5 ({d5[:20]})", d5.startswith("5 ") or d5.startswith("5. "))
+        d3 = tap("#ltPel .lt-hit", fx(3), 0.4)
+        check(f"{tag} days: a second tap on day 3 shows day 3 ({d3[:20]})", d3.startswith("3 ") or d3.startswith("3. "))
+        tap("#ltPelHead", 0.5)
+        check(f"{tag} days: a tap elsewhere hides it", pg.evaluate(TIP) == "")
+        pg.click("#ltNav .lt-btn")
+        # the house: a tap on a week's dot shows that week
+        dot = pg.evaluate("(()=>{const c=[...document.querySelectorAll('#ltHouse circle.ltWeek')][2], r=c.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()")
+        pg.locator("#ltHouse svg.lt-chart").scroll_into_view_if_needed()
+        dot = pg.evaluate("(()=>{const c=[...document.querySelectorAll('#ltHouse circle.ltWeek')][2], r=c.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()")
+        pg.touchscreen.tap(dot[0], dot[1])
+        pg.wait_for_timeout(250)
+        hw = pg.evaluate(TIP)
+        check(f"{tag} house: a tap on a week's dot shows that week ({hw[:40]})", "kg" in hw and ("week of" in hw or "ugen fra" in hw))
+        # added up: a tap shows that day's totals
+        pg.click("#ltPel [data-ltmode=total]")
+        pg.wait_for_timeout(200)
+        tt = tap("#ltPel .lt-hit", 0.1)
+        check(f"{tag} added up: a tap near July shows July/August ({tt[:20]})", any(m in tt[:12] for m in ("Jul", "Aug", "jul", "aug")))
+        pg.click("#ltPel [data-ltmode=month]")
+        check(f"{tag} no page errors" + (f" {errs[:2]}" if errs else ""), not errs)
+        ctx.close()
+    # ---- the normal winter's state in words, and the burner card without a cleaning (made-up answers)
+    for lang in ("en", "da"):
+        ctx = br.new_context(locale="da-DK" if lang == "da" else "en-GB", viewport=VIEWS["desktop"])
+        ctx.add_init_script(f"try{{localStorage.setItem('burner_lang','{lang}');}}catch(e){{}}")
+        ctx.route("**/*", lambda route, _req=None: route.continue_() if route.request.method == "GET" and route.request.url.startswith(rp.base + "/") else route.abort())
+        ctx.route("**/api/longterm", lambda route, _req=None: route.fulfill(status=200, content_type="application/json", body=json.dumps(DATA["weeks5_nonormal"])))
+        pg = ctx.new_page()
+        pg.goto(f"{rp.base}/home?replaybanner=0#history", wait_until="load")
+        pg.wait_for_selector("#ltPel .lt-list li", timeout=20000)
+        words = {"en": ("being fetched now", "could not be fetched yet", "under Burner health at the top of this tab"),
+                 "da": ("hentes nu", "kunne ikke hentes endnu", "under Brænderens tilstand øverst på denne fane")}[lang]
+        for st, want in (("busy", words[0]), ("err", words[1])):
+            txt = pg.evaluate("(st)=>{ LTD=Object.assign({},LTD,{nstate:st}); LTX=null; ltDraw(); return document.querySelector('#ltHouse').innerText; }", st)
+            check(f"[{lang}] normal winter '{st}': {want}", want in txt and "internet once" not in txt and "én gang" not in txt
+              and (st != "err" or ("The monitor tries again" in txt or "Monitoren prøver igen" in txt)))
+        # review 1.1.1: a rough line that needs cold days says so; a rough line of last season is marked, not compared
+        rw = {"en": ("needs some cold days", "last season’s line is rough", "too alike in temperature"),
+              "da": ("kræver nogle kolde dage", "sidste sæsons linje er grov", "lignede hinanden for meget")}[lang]
+        txt = pg.evaluate("""()=>{ const J=JSON.parse(JSON.stringify(LTD)), c=J.seasons.find(s=>s.s===J.season), p=J.seasons.find(s=>s.s===J.season-1);
+            c.fit=Object.assign({},c.fit,{rough:true,need:"cold"}); LTD=J; LTX=null; ltDraw(); const a=document.querySelector('#ltHouse').innerText;
+            c.fit=Object.assign({},c.fit,{rough:false,need:""}); p.fit={base:1.5,rate:0.9,n:40,rough:true,need:"mild"}; LTD=J; LTX=null; ltDraw();
+            return [a, document.querySelector('#ltHouse').innerText]; }""")
+        check(f"[{lang}] rough line, cold days missing: says it needs cold days, in neutral words",
+              rw[0] in txt[0] and rw[2] in txt[0] and "All days were cold" not in txt[0])
+        check(f"[{lang}] last season's rough line: marked rough, no % comparison", rw[1] in txt[1] and " % " not in txt[1].split("\n")[2])
+        # a part month that began on the 1st: no "(from 1 Nov)"
+        h = pg.evaluate("""()=>{ const J=JSON.parse(JSON.stringify(LTD)), i=J.cols.indexOf("kg"), e=J.cols.indexOf("e");
+            J.days.forEach(r=>{ if(r[0].slice(5,7)==="11"&&r[i]==null){ r[i]=5; r[e]=0; } if(r[0].slice(5)==="11-15") r[i]=null; });
+            LTD=J; LTX=null; LT_ST.mode="month"; ltDraw(); const b=[...document.querySelectorAll('#ltPel svg.lt-chart rect[role=button]')].find(x=>/^(November|november)/.test(x.getAttribute('aria-label')));
+            b.dispatchEvent(new MouseEvent('click',{bubbles:true})); return document.querySelector('#ltPelHead').textContent; }""")
+        check(f"[{lang}] a part month from the 1st: no 'from <day>' ({h})", "(from" not in h and "(fra" not in h and ("in 29" in h or "på 29" in h))
+        pg.evaluate("()=>{ LT_ST.mi=null; }")
+        txt = pg.evaluate("()=>{ LTD=Object.assign({},LTD,{cleanings:[]}); LTX=null; ltDraw(); return document.querySelector('#ltBurn').innerText; }")
+        check(f"[{lang}] no cleaning marked: the button is on this tab (Burner health)", words[2] in txt and "Pellets & ash" not in txt
+              and "Piller & aske" not in txt)
+        ctx.close()
     # ---- Settings → Pellets & ash: "Pellets bought in earlier years" (the save is answered here, made up)
     for view, vp in VIEWS.items():
         ctx = br.new_context(locale="en-GB", viewport=vp)
@@ -168,6 +295,10 @@ with _synth.Replay(PORT) as rp, sync_playwright() as pw:
         pg.on("console", lambda m, e=errs: m.type == "error" and e.append(m.text))
         pg.goto(f"{rp.base}/home?replaybanner=0#settings/pellets", wait_until="load")
         pg.wait_for_selector("#ltEarly input[data-ltearly]", timeout=20000)
+        try:                          # the form gets this season's row once /api/longterm is in (after the slow answers)
+            pg.wait_for_function("document.querySelectorAll('#ltEarly input[data-ltearly]').length>=11", timeout=20000)
+        except Exception:
+            pass
         pg.wait_for_timeout(300)
         f = pg.evaluate("""()=>({n:document.querySelectorAll('#ltEarly input[data-ltearly]').length, first:document.querySelector('#ltEarly input').dataset.ltearly,
             text:document.querySelector('#ltEarly').innerText, wide:document.documentElement.scrollWidth>window.innerWidth+1})""")

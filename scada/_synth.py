@@ -112,31 +112,63 @@ class Replay:
 
     def __enter__(self):
         data = self.data or make_data(os.path.join(self.tmp, "src"), days=3, raw=(2, 5, 10))
+        # 1.1.1: another test run (another worktree) may start its replay on the same port at the same moment, and
+        # Windows lets both bind: a replay that answers with another work folder is not ours. Then once more on a
+        # free port. The log is read before the work folder is removed (a failed start says why).
+        for attempt in (0, 1):
+            if attempt:
+                self.port = _free_port()
+                self.base = f"http://127.0.0.1:{self.port}"
+            why = self._start(data)
+            if why is None:
+                return self
+            self._stop()
+            if why == "timeout":
+                break
+        try:
+            with open(os.path.join(self.tmp, "replay.log")) as fh:
+                tail = fh.read()[-2000:]
+        except OSError:
+            tail = ""
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        raise RuntimeError(f"the replay did not start ({why}): " + tail)
+
+    def _start(self, data):
+        """Start tools/replay.py; None when it answers and is held, else why not: "other" (a replay that is not ours
+        answers on the port), "exit" (it stopped) or "timeout"."""
+        work = os.path.join(self.tmp, "work")
         self.log = open(os.path.join(self.tmp, "replay.log"), "w")
         self.p = subprocess.Popen([sys.executable, os.path.join(ROOT, "tools", "replay.py"), "--data", data,
                                    "--from", self.t_from, "--to", self.t_to, "--port", str(self.port), "--at", self.at,
-                                   "--work", os.path.join(self.tmp, "work")], stdout=self.log, stderr=subprocess.STDOUT)
+                                   "--work", work], stdout=self.log, stderr=subprocess.STDOUT)
         end = time.time() + 180
         while time.time() < end:
             time.sleep(0.3)
             if self.p.poll() is not None:
-                break
+                return "exit"
             try:
                 st = self.get("/api/replay")
+            except Exception:
+                continue
+            if st.get("work_dir") and os.path.normcase(os.path.abspath(st["work_dir"])) != os.path.normcase(os.path.abspath(work)):
+                return "other"
+            try:
                 if st["paused"] and not st["ff"] and self.get("/api/insights").get("generated"):
-                    return self
+                    return None
             except Exception:
                 pass
-        self.__exit__()
-        raise RuntimeError("the replay did not start: " + open(os.path.join(self.tmp, "replay.log")).read()[-2000:])
+        return "timeout"
 
-    def __exit__(self, *a):
+    def _stop(self):
         self.p.terminate()
         try:
             self.p.wait(10)
         except Exception:
             self.p.kill()
         self.log.close()
+
+    def __exit__(self, *a):
+        self._stop()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 

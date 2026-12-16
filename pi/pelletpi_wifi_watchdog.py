@@ -10,8 +10,9 @@ What it does while the Pi has no network (no cable, Wi-Fi not connected or witho
   scans failing  reload the Wi-Fi driver (brcmfmac), at most every 30 min and 4 times per start;
                  after 7 min it does this once anyway as the last resort
   after 10 min   makes sure the setup hotspot service runs; it opens "pelletpi-setup" (pelletpi_wifi_setup.py)
-  meanwhile      'connection up' every 3 min and the radio every 20 min while the hotspot is off; nothing at all
-                 while the hotspot is on (a phone may be using it)
+  meanwhile      'connection up' every 3 min and the radio every 20 min while the hotspot is off; after the first
+                 hour only every 15 min and every 2 h (1.1.1); nothing at all while the hotspot is on (a phone may
+                 be using it), and nothing while NetworkManager is connecting by itself (it often gets there first)
 Always: known Wi-Fi connections get autoconnect-retries 0 (try forever) and power save off.
 While online: when the monitor's container has a stale DNS file (it was started while the Pi was offline), the
 host's /etc/resolv.conf is copied into it in place. The container is never restarted.
@@ -23,7 +24,7 @@ Off: WIFI_WATCHDOG=no in pelletpi/settings.txt on the card's boot drive, or in /
     pelletpi_wifi_watchdog.py --dry-run DATA_DIR   look and say what it would do; changes nothing, writes nothing
     pelletpi_wifi_watchdog.py --fix-only           only the two connection settings (used by the installer)
 """
-import datetime, json, os, subprocess, sys, time
+import datetime, json, os, re, subprocess, sys, time
 
 HOTSPOT = "pelletpi-setup"          # the setup hotspot's connection (pelletpi_wifi_setup.py)
 SETUP_UNIT = "pelletpi-wifi-setup.service"
@@ -32,7 +33,8 @@ STATE_FILE = "/run/pelletpi/wifi-watchdog.json"     # cleared at every start (tm
 CARD_SETTINGS = "/boot/firmware/pelletpi/settings.txt"
 CONF = "/etc/default/pelletpi-wifi-watchdog"
 LOG_NAME = "wifi-watchdog.jsonl"
-LOG_MAX = 200_000                   # bytes; then only the newest half is kept
+LOG_MAX = 200_000                   # bytes; then trimmed to half: the repeated "action" lines go first, the lost / back /
+                                    # setup / dns events are kept much longer (1.1.1)
 
 LOST_AFTER = 180        # s without network before anything is done
 RADIO_AFTER = 300
@@ -41,6 +43,11 @@ SETUP_AFTER = 600       # the setup hotspot service must run from here on
 GAP = 110               # s between two actions (the timer runs every 60 s)
 CONNECT_EVERY = 180     # later: 'connection up' this often while the hotspot is off
 RADIO_EVERY = 1200
+LATE_AFTER = 3600       # down this long: the outage is a long one (the known Wi-Fi is just not there) ...
+CONNECT_EVERY_LATE = 900     # ... so 'connection up' only this often
+RADIO_EVERY_LATE = 7200      # ... and the radio only this often
+BUSY = ("connecting", "deactivating")   # NetworkManager is busy with the device: never interrupt it
+BUSY_MAX = 5            # ... but act anyway after this many runs in a row that saw it busy (stuck)
 DRIVER_EVERY = 1800
 DRIVER_MAX = 4          # per start of the Pi
 SCAN_ERRORS = 2         # scan errors in the last 10 min that mean "the chip is stuck"
@@ -165,6 +172,13 @@ def decide(st, o, now, known, scan_err, setup_active):
         acts.append("start_setup")
     if not known or down < LOST_AFTER or now - st.get("t_act", 0) < GAP:
         return acts
+    if o["state"].startswith(BUSY) and st.get("n_busy", 0) < BUSY_MAX:
+        st["n_busy"] = st.get("n_busy", 0) + 1     # NetworkManager is joining by itself: leave it alone this time
+        return acts
+    st["n_busy"] = 0
+    late = down >= LATE_AFTER
+    radio_every = RADIO_EVERY_LATE if late else RADIO_EVERY
+    connect_every = CONNECT_EVERY_LATE if late else CONNECT_EVERY
     stuck = scan_err >= SCAN_ERRORS or o["dev"] is None or o["state"].startswith("unavailable")
     driver_ok = (o["driver"] and now - st.get("t_driver", -1e9) >= DRIVER_EVERY
                  and st.get("n_driver", 0) < DRIVER_MAX)
@@ -176,10 +190,10 @@ def decide(st, o, now, known, scan_err, setup_active):
         return acts                                # no Wi-Fi device and no driver reload allowed: nothing to do
     elif n == 0:
         acts.append("connect")
-    elif (down >= RADIO_AFTER and not st.get("t_radio")) or (st.get("t_radio") and now - st["t_radio"] >= RADIO_EVERY):
+    elif (down >= RADIO_AFTER and not st.get("t_radio")) or (st.get("t_radio") and now - st["t_radio"] >= radio_every):
         acts += ["radio", "connect"]
         st["t_radio"] = now
-    elif now - st.get("t_connect", 0) >= CONNECT_EVERY:
+    elif now - st.get("t_connect", 0) >= connect_every:
         acts.append("connect")
     else:
         return acts
@@ -193,10 +207,13 @@ def decide(st, o, now, known, scan_err, setup_active):
 def connect(dev, known):
     """A fresh scan, then 'connection up' for each known Wi-Fi (most recent first) until one works; it also clears
     NetworkManager's 'failed / no-secrets' mark. ('device connect' is not used: it always fails for Wi-Fi with
-    "A 'wireless' setting is required".)"""
+    "A 'wireless' setting is required".) -> True / False, or "busy" when NetworkManager began joining by itself
+    meanwhile (the scan often makes it): then it is left alone, a 'connection up' would break its join."""
     if dev:
         run(["nmcli", "device", "wifi", "rescan", "ifname", dev], timeout=30)
         time.sleep(5)                              # the scan results come in
+        if dev_state().startswith(BUSY):
+            return "busy"
     for uuid in known[:3]:
         if run(["nmcli", "-w", "40", "connection", "up", "uuid", uuid] + (["ifname", dev] if dev else []),
                timeout=60)[0] == 0:
@@ -307,12 +324,8 @@ def log_event(data, ev, now, dry=False, **kw):
         return
     path = os.path.join(data, LOG_NAME)
     try:
-        if os.path.getsize(path) > LOG_MAX:            # keep the newest half (whole lines)
-            with open(path, "rb") as f:
-                f.seek(-(LOG_MAX // 2), 2)
-                tail = f.read()
-            keep = tail.split(b"\n", 1)[1] if b"\n" in tail else b""
-            write_replace(path, keep)
+        if os.path.getsize(path) > LOG_MAX:
+            trim_log(path)
     except OSError:
         pass
     try:
@@ -320,6 +333,27 @@ def log_event(data, ev, now, dry=False, **kw):
             f.write(line + "\n")
     except OSError:
         pass                                       # a full card must not stop the watchdog
+
+
+def trim_log(path, size=None):
+    """Cut the log to about half of LOG_MAX, whole lines, in their order. The outage history (lost, back, setup, dns
+    and other events) is kept first, up to half of that; the repeated "action" lines fill the rest, newest first. So
+    a long outage with a connect every few minutes no longer pushes its own "lost" line out."""
+    budget = (size or LOG_MAX) // 2
+    with open(path, "rb") as f:
+        lines = [ln for ln in f.read().split(b"\n") if ln.strip()]
+    is_action = [bool(re.search(rb'"ev"\s*:\s*"action"', ln)) for ln in lines]
+    events = [i for i, a in enumerate(is_action) if not a]
+    actions = [i for i, a in enumerate(is_action) if a]
+    keep, used = set(), 0
+    for group, limit in ((events, budget // 2), (actions, budget)):
+        for i in reversed(group):
+            n = len(lines[i]) + 1
+            if used + n > limit:
+                break
+            keep.add(i)
+            used += n
+    write_replace(path, b"".join(lines[i] + b"\n" for i in sorted(keep)))
 
 
 def load_state(path):
@@ -401,6 +435,10 @@ def once(data, now=None, dry=False, state_file=None):
             if a == "connect":
                 fix_connections(known)
                 ok = connect(observe()["dev"] or o["dev"], known)
+                if ok == "busy":
+                    log_event(data, "action", now, dry, do=a, ok=None, note="NetworkManager was joining: left alone",
+                              down_min=round((now - st["down_since"]) / 60))
+                    continue
             elif a == "radio":
                 ok = radio()
             elif a == "driver":

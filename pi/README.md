@@ -77,7 +77,9 @@ a path unit for the page's buttons. Each run:
   tidied up by the next run: the new version stays if it runs and answers, else the old one comes back
   (files, image and program together, only when the burner is off or waiting);
 - after a good update it runs the new version's `pi/install-auto-update.sh`, so the updater and its systemd
-  units follow the program;
+  units follow the program, and with them (1.1.1) every other host file the installers wrote: the Wi-Fi watchdog
+  and setup hotspot, `pi_health.py` with its timer and the journal limits, port 80 (each only where it was
+  installed). `python pi/_refresh_test.py` checks that nothing is left out;
 - keeps `data/`, logs to `data/update.log`, and writes `data/update.json` for the pages.
 
 **From the page.** The buttons POST `/api/update/check`, `/install`, `/retry` or `/back` (same protection as
@@ -121,8 +123,10 @@ installed). When the Pi has no cable and no Wi-Fi for 3 minutes, it scans once a
 type the password, Save. The hotspot goes off, the Pi joins (connection `pelletpi-home-wifi`); if that fails,
 the hotspot comes back with "Wrong password?". With no visitor for 15 minutes it goes off and the Pi tries its
 known networks; it comes back every 10 minutes while still offline. After a network was lost (the Pi was online
-before) it waits 10 minutes instead of 3, so the watchdog goes first, and then uses 5-minute rounds (5 on without
-a visitor, 5 off for the known networks). Never while a network works. The boiler
+before, or has a saved Wi-Fi after a restart) it waits 10 minutes instead of 3, so the watchdog goes first, and then
+opens 10 minutes on, 20 off, for as long as there is no network (1.1.1; it was 5 minutes in about 65). A known
+Wi-Fi in range is joined instead; when it refuses the Pi twice, the hotspot opens anyway (10 on, 10 off). After a
+power cycle the hotspot is there within 10 minutes (about 20 with the refusing Wi-Fi). Never while a network works. The boiler
 link is USB, so the monitor keeps logging. Off: `sudo systemctl disable --now pelletpi-wifi-setup`.
 
 ### Wi-Fi watchdog
@@ -149,9 +153,12 @@ existing Pi gets it with its next update; by hand: `sudo sh pi/install-wifi-watc
 | 7 min | reloads `brcmfmac` once (earlier when the kernel log has 2 scan errors in 10 min or wlan0 is gone; at most every 30 min, 4 times per start) |
 | 10 min | the setup hotspot service opens `pelletpi-setup` (the watchdog starts the service if it is enabled but not running) |
 | later | connection up every 3 min and the radio every 20 min while the hotspot is off; nothing while it is on |
+| after 1 h | connection up every 15 min, the radio every 2 h (1.1.1) |
+| any time | nothing while NetworkManager is joining by itself (state "connecting"); after 5 such runs in a row it acts anyway |
 | back | logs "back" with the lost and back times |
 
-Never touches the boiler's USB adapter or the container. Events: `data/wifi-watchdog.jsonl` (no network names);
+Never touches the boiler's USB adapter or the container. Events: `data/wifi-watchdog.jsonl` (no network names; when it
+is trimmed the repeated "action" lines go first, so the lost / back events stay);
 the phone alert "internet was down" adds "Wi-Fi was lost at hh:mm and came back at hh:mm". Look without changing
 anything: `sudo python3 /usr/local/lib/pelletpi/pelletpi_wifi_watchdog.py --dry-run`. Off: `WIFI_WATCHDOG=no` in
 `pelletpi/settings.txt` on the boot drive (or `/etc/default/pelletpi-wifi-watchdog`). Check power save:

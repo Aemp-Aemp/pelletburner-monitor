@@ -226,7 +226,54 @@ try:
     check("fit: mild days (under 5 degree days) and days without pellets left out",
           LT.fit_line(pts + [(1, 9.0), (2, 9.0), (10, 0)])["n"] == 20)
     check("fit: still learning with 13 heating days -> only n", LT.fit_line(pts[:13]) == {"n": 13})
-    check("fit: no line when the cold does not change the kg", "rate" not in LT.fit_line([(10, 5.0)] * 20))
+    check("fit: days 5 to 24 degree days apart: its own base, not rough", f["rough"] is False and f["lo"] == 5 and f["hi"] == 24)
+    check("fit: no line when more cold does not mean more pellets", "rate" not in LT.fit_line([(h, 20 - 0.5 * h) for h in range(5, 25)]))
+    # a first season that began in November: every heating day between 11 and 19 degree days. Least squares would put
+    # the line's start (hot water) at about 7.5 kg a day; the fit keeps a sane base and says it is rough
+    narrow = [(11 + (i * 7) % 9, round(7.5 + 0.18 * (11 + (i * 7) % 9) + (0.8 if i % 3 == 0 else -0.4), 1)) for i in range(26)]
+    fn = LT.fit_line(narrow)
+    mean_x = sum(x for x, _ in narrow) / len(narrow)
+    mean_y = sum(y for _, y in narrow) / len(narrow)
+    check(f"fit, narrow range: rough, the base fixed at the default hot water ({fn})", fn["rough"] is True
+          and fn["base"] == LT.HOT_KG and fn["n"] == 26)
+    check("fit, narrow range: the line still meets the days it saw (within 5 % at their middle)",
+          abs(fn["base"] + fn["rate"] * mean_x - mean_y) < 0.05 * mean_y)
+    summer = [(0.5 + (i % 3) * 0.4, 2.2) for i in range(10)]
+    fs = LT.fit_line(narrow + summer)
+    check(f"fit, summer and cold days only (no days in between): the summer's kg are the base, still rough ({fs})",
+          fs["base"] == 2.2 and fs["rough"] is True)
+    check("fit, narrow range, no mild days: says it needs mild days", fn["need"] == "mild")
+    check("fit: one odd mild day does not set the base (3+ mild days, the second-lowest)",
+          LT.fit_line(narrow + [(0.5, 5.0)] * 8 + [(4.0, 3.1), (3.5, 3.2), (3.0, 3.3)])["base"] == 3.2)
+    check("fit: the base is never above 4 kg a day", LT.fit_line(narrow + [(0.5, 6.0)] * 8)["base"] == LT.BASE_MAX)
+    check("fit: the same days all at 10 degree days: a rough line, no free base",
+          LT.fit_line([(10, 5.0)] * 20) == {"base": LT.HOT_KG, "rate": 0.35, "n": 20, "rough": True, "lo": 10, "hi": 10,
+                                             "need": "mild"})
+    # review 1.1.1: only cold days, but spread far (10 to 21 degree days, true base 2): never a free base of 0..4 by chance
+    for k in range(5):
+        cold = [(10 + (i * 5 + k) % 12, round(2.0 + 0.5 * (10 + (i * 5 + k) % 12) + ((i * 7 + k) % 5 - 2) * 0.4, 2)) for i in range(30)]
+        fc = LT.fit_line(cold)
+        check(f"fit, cold days 10-21 (true base 2): rough, or a base near 2 ({fc})", fc["rough"] or abs(fc["base"] - 2) < 0.5)
+    # the real rows of a first season plus 4 very cold days (21-24): still rough, not the 4 kg cap as hot water
+    fx = LT.fit_line(narrow + [(21, 11.5), (22, 11.8), (23, 12.4), (24, 12.6)])
+    check(f"fit, narrow range plus 4 very cold days: still rough ({fx})", fx["rough"] is True)
+    # a clean line with base 2.0 plus one odd mild day of 0.3 kg: the base stays near 2
+    clean = [(x, 2.0 + 0.5 * x) for x in range(2, 22)] + [(x + 0.5, 2.0 + 0.5 * (x + 0.5)) for x in range(2, 22)]
+    f1 = LT.fit_line(clean + [(3.0, 0.3)])
+    check(f"fit: a clean line (base 2) plus one 0.3 kg mild day: the base stays near 2 ({f1})",
+          abs(f1["base"] - 2.0) < 0.2 and f1["rough"] is False)
+    # a wide range (mild and cold days): its own base; one odd mild day does not swing it
+    wide = [(3 + (i * 7) % 17, round(2.0 + 0.5 * (3 + (i * 7) % 17) + ((i * 3) % 5 - 2) * 0.25, 2)) for i in range(40)]
+    fw = LT.fit_line(wide)
+    fo = LT.fit_line(wide + [(5.5, 14.0)])
+    check(f"fit, wide range: its own base and rate, not rough ({fw})", fw["rough"] is False and abs(fw["rate"] - 0.5) < 0.05
+          and abs(fw["base"] - 2.0) < 0.6)
+    check(f"fit, wide range: one odd mild day (14 kg at 5.5) hardly moves the line ({fo})",
+          abs(fo["rate"] - fw["rate"]) < 0.03 and abs(fo["base"] - fw["base"]) < 0.3)
+    fn2 = LT.fit_line(narrow + [(5.5, 14.0)])
+    check(f"fit, narrow range: one odd mild day hardly moves the rough line ({fn2})", fn2["rough"] and abs(fn2["rate"] - fn["rate"]) < 0.03)
+    check("fit, wide range by mild and cold days (3 under 6, 3 over 12)", LT.fit_line(
+        [(5.2, 4.7), (5.5, 4.8), (5.8, 5.0)] + [(13 + i % 3, 8.5 + 0.5 * (i % 3)) for i in range(14)])["rough"] is False)
 
     # ---------------------------------------------------------------- the answer for the page
     sets2.set_internal("pellets", "earlier", {"2000": 3000})          # (the form only takes the last 10 seasons)
@@ -279,6 +326,14 @@ try:
     sets.update({"weather": {"enabled": True, "lat": 1.0, "lon": 2.0}})
     o2 = lt.feed(now=datetime.datetime.fromisoformat(DAYS[2] + "T13:00").timestamp())
     check("little data: weather on, archive not fetched yet -> 'wait'", o2["nstate"] == "wait")
+    lt.fetch_busy = True
+    check("normal state: being fetched now -> 'busy'", lt._normal_state() == "busy")
+    lt.fetch_busy, lt.fetch_err, lt.fetch_place = False, "no internet", (1.0, 2.0)
+    check("normal state: the last try failed -> 'err' (it tries again in 6 h)", lt._normal_state() == "err"
+          and lt.feed(now=datetime.datetime.fromisoformat(DAYS[2] + "T13:01").timestamp())["nstate"] == "err")
+    lt.fetch_place = (9.0, 9.0)
+    check("normal state: a failed try for another place does not count -> 'wait'", lt._normal_state() == "wait")
+    lt.fetch_err = None
     check("little data, weather on: earlier years wait for the temperatures (not spread evenly)",
           o2["est_wait"] == [2000] and not o2["est_even"] and not any(x[3] for x in o2["days"]))
     check("first day: a lone row far before the rest (a wrong clock) is left out",

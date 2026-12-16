@@ -316,7 +316,8 @@ try:
     pk = P.PhoneCommands(nt, mod, lg, clock=lambda: mono.t + 1e9 - 3600, start=False, mono=mono)
     t_start = mono.t + 1e9
     mono.t += 50; pk.handle({"event": "open", "time": int(mono.t + 1e9)})
-    check("no message yet: the reconnect asks from the start in the server's clock", pk.since == str(int(t_start)))
+    check("no message yet: the reconnect asks from 5 min before the start in the server's clock (1.1.1: a late "
+          "'status')", pk.since == str(int(t_start - P.MAX_AGE_S)))
     mono.t += 600
     pk.clock = lambda: mono.t + 1e9 + 7200                  # the Pi clock jumps (set later) after the start
     check("a Pi clock that jumps after the start changes nothing",
@@ -327,9 +328,9 @@ try:
     check("no 'clock off' line when the clocks nearly agree", sum("off the ntfy" in l for l in lg.lines) == 1)
     lg = Log()
     pk = P.PhoneCommands(nt, mod, lg, clock=clk, start=False)
-    check("no open event: within a few seconds of the start still counts, a minute before does not",
+    check("no open event: within a few seconds of the start still counts, a start a minute before does not",
           pk.handle(msg(pk, "status", t=pk.t0 - 3)) in ("status", "status_quiet")
-          and pk.handle(msg(pk, "status", t=pk.t0 - 60)) == "old")
+          and pk.handle(msg(pk, "start", t=pk.t0 - 60)) == "old")
     pump(nt)
 
     # ---------------------------------------------------------------- other digit scripts (chaos item 26)

@@ -26,6 +26,11 @@ FIT_HDD = 5.0                    # the house's line (fit) uses heating days: 5 d
 FIT_NEED = 14                    # ... and needs 14 of them in a season
 WHOLE_H = F.WHOLE_DAY_H          # ... each recorded for 20 h or more (the same rule as "per day")
 HOT_KG = 1.5                     # kg a day for hot water in an estimate, until the house's own line is known
+SPREAD_LO, SPREAD_HI = 6.0, 12.0  # the house's line trusts its own base only with mild days and cold ones ...
+SPREAD_MIN = 8.0                 # ... or degree days this far apart (10 % to 90 % of the days); else it is "rough"
+LINE_MIN = 2.0                   # a free line uses the days from 2 degree days on (under 2: summer, hot water only)
+MILD_NEED = 7                    # a rough line's base: the summer days (under 2 degree days) when there are 7, else HOT_KG
+BASE_MAX = 4.0                   # the base is never above 4 kg a day, nor above the 2nd-lowest kg of 3+ mild days
 EARLIER_MAX = F.EARLIER_MAX      # "Pellets bought in earlier years": at most 10 seasons back
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 ARCHIVE_EVERY_S = 365 * 86400    # the 10-year temperatures are asked at most once a year ...
@@ -130,21 +135,61 @@ def normal_from(start, temps):
 
 
 # ---------------------------------------------------------------------------- the house's line
+def _pct(xs, p):
+    """The p-th part (0..1) of sorted xs (nearest rank)."""
+    return xs[min(len(xs) - 1, max(0, int(round(p * (len(xs) - 1)))))]
+
+
 def fit_line(pts):
-    """kg a day = base + rate x degree days, least squares over [(degree days, kg)] of heating days (FIT_HDD or more,
-    some kg). {"base", "rate", "n"}, or {"n"} alone while there are fewer than FIT_NEED days or no clear line."""
-    pts = [(x, y) for x, y in pts if x is not None and x >= FIT_HDD and y is not None and y > 0]
-    n = len(pts)
+    """kg a day = base + rate x degree days, over [(degree days, kg)] of whole days. The rate comes from the heating
+    days (FIT_HDD or more, some kg); {"n"} alone while there are fewer than FIT_NEED of them or no clear line.
+    The base (hot water and standby) is the line at 0 degree days: that is far outside the data when all heating days
+    were cold (a first season that began in November). So a free base needs a real spread of degree days: at least 3
+    mild days (under SPREAD_LO, counted over all the good days) and 3 cold heating days (over SPREAD_HI), or
+    10 %..90 % of the heating days at least SPREAD_MIN apart with the 10 % point itself mild (SPREAD_LO + 2 or
+    less). Else the base is fixed (the mean kg of the summer days under 2 degree days when there are MILD_NEED of
+    them, else HOT_KG) and only the rate is fitted: "rough". The free line is a Theil-Sen line (median of the
+    slopes), so one odd day does not swing it. The base is always kept between 0 and BASE_MAX, and with 3 or more
+    mild days at most the second-lowest kg of a mild day (one odd mild day does not set it); a base that had to be
+    moved more than a little (0.3 kg or 15 %) is "rough" too. {"base", "rate", "n", "rough", "lo", "hi", "need"}: need = "mild" / "cold" (what a rough
+    line misses) or ""."""
+    good = [(x, y) for x, y in pts if x is not None and y is not None and y > 0]
+    heat = [(x, y) for x, y in good if x >= FIT_HDD]
+    n = len(heat)
     if n < FIT_NEED:
         return {"n": n}
-    mx, my = sum(x for x, _ in pts) / n, sum(y for _, y in pts) / n
-    sxx = sum((x - mx) ** 2 for x, _ in pts)
-    if sxx < 1:
-        return {"n": n}
-    rate = sum((x - mx) * (y - my) for x, y in pts) / sxx
+    xs = sorted(x for x, _ in heat)
+    lo, hi = xs[0], xs[-1]
+    mild = sorted(y for x, y in good if x < SPREAD_LO)
+    n_mild, n_cold = len(mild), sum(1 for x in xs if x > SPREAD_HI)
+    p10 = _pct(xs, 0.1)
+    wide = (n_mild >= 3 and n_cold >= 3) or (_pct(xs, 0.9) - p10 >= SPREAD_MIN and p10 <= SPREAD_LO + 2)
+    cap = min(BASE_MAX, mild[1]) if n_mild >= 3 else BASE_MAX
+    summer = [y for x, y in good if x < 2]
+    clamp = lambda b: max(0.0, min(cap, b))
+
+    def through(b):                                  # least squares through a fixed base: rate = Σx(y-b) / Σx²
+        return sum(x * (y - b) for x, y in heat) / sum(x * x for x, _ in heat)
+    rough = not wide
+    if wide:                                         # the free line also uses the mild days from 2 degree days on
+        line = [(x, y) for x, y in good if x >= LINE_MIN]
+        sl = sorted((y2 - y1) / (x2 - x1) for i, (x1, y1) in enumerate(line) for x2, y2 in line[i + 1:] if abs(x2 - x1) >= 1)
+        rate = statistics.median(sl) if sl else 0.0
+        if rate <= 0:                                # more cold, not more pellets: no line
+            return {"n": n}
+        b0 = statistics.median(y - rate * x for x, y in line)
+        base = clamp(b0)
+        if abs(base - b0) > 0.01:                    # the base was out of reach: the rate through the kept base,
+            rate = through(base)                     # and rough when it had to move more than a little
+            rough = abs(base - b0) > max(0.3, 0.15 * base)
+    else:
+        base = clamp(statistics.mean(summer) if len(summer) >= MILD_NEED else HOT_KG)
+        rate = through(base)
     if rate <= 0:
         return {"n": n}
-    return {"base": round(max(0.0, my - rate * mx), 2), "rate": round(rate, 3), "n": n}
+    need = "" if not rough else "mild" if n_mild < 3 else "cold" if n_cold < 3 else ""
+    return {"base": round(base, 2), "rate": round(rate, 3), "n": n, "rough": rough, "lo": round(lo, 1), "hi": round(hi, 1),
+            "need": need}
 
 
 # ---------------------------------------------------------------------------- years before the monitor
@@ -431,11 +476,18 @@ class LongTerm:
         return out
 
     def _normal_state(self):
-        """ok / off (the outside temperature is turned off) / wait (not fetched yet: needs internet once)."""
+        """ok / off (the outside temperature is turned off) / busy (being fetched now) / err (the last try failed:
+        no internet?, again after ARCHIVE_RETRY_S) / wait (not asked yet)."""
         if self.normal():
             return "ok"
         c = self._wcfg()
-        return "off" if not c.get("enabled") or c.get("lat") is None else "wait"
+        if not c.get("enabled") or c.get("lat") is None:
+            return "off"
+        if self.fetch_busy:
+            return "busy"
+        if self.fetch_err and self.fetch_place == (c.get("lat"), c.get("lon")):
+            return "err"
+        return "wait"
 
 
 def _glob(d, pat):
@@ -454,7 +506,8 @@ def first_day(days):
 
 
 def season_fit(rows):
-    """The house's line of one season: its measured days recorded in full (not estimated)."""
+    """The house's line of one season: its measured days recorded in full (not estimated), mild ones included (they
+    give a rough line its base and keep the base below their kg)."""
     return fit_line([(r["dd"], r["kg"]) for r in rows if r.get("m") and (r.get("rh") or 0) >= WHOLE_H])
 
 

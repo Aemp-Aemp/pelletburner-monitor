@@ -279,5 +279,37 @@ CLK.t -= 600; STEP[0] -= 600                       # a step back: the ticks go o
 feed(mod, 4, 35); n0 = w.last_eval; w.tick()
 check("clock step back: the warm mode still ticks", w.last_eval != n0)
 _C.MONO = lambda: CLK.t + 1e6
+
+# 1.1.1: power hovering at the limit (made-up 40 / 41 % against "stop at 40 %"): a 1 % blip no longer restarts the wait
+CLK.t = datetime.datetime(2026, 11, 13, 21, 0).timestamp()
+w, mod, sent, ev = setup()
+for _ in range(4):                                 # 20 s at 40 %, 10 s at 41 %, ... (2 min in all)
+    run(w, mod, 4, 20, pw=40)
+    run(w, mod, 4, 10, pw=41)
+check("hover 40 <-> 41 %: the wait goes on (still 'low', no restart)", sent == [] and w.status["code"] == "low")
+run(w, mod, 4, 10, pw=40)
+check("hover: the stop comes 2 min after the first low reading", sent == [("stop", "warm mode (low power)")])
+w, mod, sent, ev = setup()
+run(w, mod, 4, 100, pw=40)
+check(f"at the limit: the status counts the time left ({w.status['text']})", w.status["code"] == "low"
+      and 0 < w.status["p"]["left"] <= 30 and "at or below 40 %: stop in about 1 min" in w.status["text"])
+run(w, mod, 4, 30, pw=45)                          # turning up again when the 2 min are over: no stop
+check("no stop while the power is above the limit, even after 2 min", sent == [])
+check("... and the status says so truthfully: just above, no countdown stuck at 0",
+      w.status["code"] == "low" and w.status["p"].get("above") and "left" not in w.status["p"]
+      and "just above 40 %" in w.status["text"] and "near or below" not in w.status["text"])
+run(w, mod, 4, 20, pw=40)
+check("a short rise (< 60 s) does not restart the wait: stop at the next low reading", len(sent) == 1)
+w, mod, sent, ev = setup()
+run(w, mod, 4, 100, pw=40)
+run(w, mod, 4, 65, pw=45)                          # above limit + 1 % for over 60 s: the wait starts over
+check("60 s above the limit + 1 %: back to 'burning normally'", w.status["code"] == "running")
+run(w, mod, 4, 100, pw=40)
+check("... and a new 2-min wait (no stop after 100 s)", sent == [])
+run(w, mod, 4, 25, pw=40)
+check("... the stop after the new 2 min", sent == [("stop", "warm mode (low power)")])
+w, mod, sent, ev = setup()
+run(w, mod, 4, 300, pw=41)
+check("41 % alone never starts the wait (the limit is 40 %)", sent == [] and w.status["code"] == "running")
 print("FAILED:", FAILED)
 sys.exit(1 if FAILED else 0)

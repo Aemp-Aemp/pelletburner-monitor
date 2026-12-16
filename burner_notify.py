@@ -155,7 +155,14 @@ def duration_text(minutes, lang="en"):
     return f"{round(m / 1440)} {'dage' if da else 'days'}"
 
 
-KEEP = {"alarm", "alarm_clear", "link_lost", "link_back", "monitor_updated", "monitor_rolled_back", "daily", "net_down"}
+# 1.1.1: also the one-time reminders (ash bin, cleaning, silo, ash plate, Pi): each is marked "told" when it is queued,
+# so one that could not be sent must be kept, or it is never told at all
+KEEP = {"alarm", "alarm_clear", "link_lost", "link_back", "monitor_updated", "monitor_rolled_back", "daily", "net_down",
+        "ash_bin", "ash_clean", "ash_plate", "silo_low", "pi_disk", "pi_volt", "pi_hot", "net_weak"}
+# the reminders among them: one kept per kind (the newest), dropped first when the store is full, and dropped at
+# sending when they are over (bin emptied, silo filled, the Pi fine again) or, for the Pi and Wi-Fi, older than a day
+REMIND = {"ash_bin", "ash_clean", "ash_plate", "silo_low", "pi_disk", "pi_volt", "pi_hot", "net_weak"}
+REMIND_OLD_S = 86400
 NET_SPLIT_S = 600              # the Pi is online but our own sends fail this long: the monitor has no DNS / internet
 PENDING_MAX = 50
 LATE = {"en": "at {t}: ", "da": "kl. {t}: "}
@@ -452,6 +459,7 @@ class Notifier:
         self._net_fail_mono = None     # first failed send for lack of a connection (monotonic), None after a good one
         self._net_fail_logged = False  # one "failed" log line per outage, not one a minute
         self._host_ok_mono = None      # since when pi-health says the Pi itself is online (monotonic)
+        self._host_down = False        # pi-health said "no internet" at the last look (its return wakes the phone listener)
         self.net_split = False         # the Pi is online but the monitor can not reach the server (shown on the page)
         self.pi_on = set()             # Pi problems already told about (until they go away)
         self._pi_t = self._ash_t = 0.0
@@ -579,9 +587,14 @@ class Notifier:
             pend = self.state.setdefault("pending", [])
             if item.get("key") == "daily":               # only the newest daily summary is worth sending later
                 pend[:] = [x for x in pend if x.get("key") != "daily"]
+            elif item.get("key") in REMIND:              # a reminder: only the newest of its kind
+                rk = item.get("rk") or item.get("key")
+                pend[:] = [x for x in pend if (x.get("rk") or x.get("key")) != rk]
             pend.append({k: item.get(k) for k in ("key", "title", "body", "priority", "tags", "rk", "at", "day")
                          if item.get(k) is not None})
-            del pend[:-PENDING_MAX]
+            while len(pend) > PENDING_MAX:               # full: the oldest reminder goes first, never an alarm
+                i = next((i for i, x in enumerate(pend) if x.get("key") in REMIND), 0)
+                del pend[i]
             self._save_state()
         self.log(f"# alerts: '{item['key']}' kept, sent when the connection is back")
 
@@ -613,6 +626,14 @@ class Notifier:
             if not pend:
                 return True
             first = pend[0]
+            if self._over(first):                        # a reminder whose reason is gone: not sent late
+                self.log(f"# alerts: kept '{first.get('key')}' dropped, it is over")
+                with self.lock:
+                    p = self.state.get("pending") or []
+                    if p and p[0] == first:
+                        p.pop(0)
+                    self._save_state()
+                continue
             if not self.deliver(self.late_item(first), retries=(), keep=False) and self._again:
                 return False
             with self.lock:
@@ -620,6 +641,25 @@ class Notifier:
                 if p and p[0] == first:
                     p.pop(0)
                 self._save_state()
+
+    def _over(self, item, now=None):
+        """True for a kept reminder that is no longer worth sending: the bin was emptied or the burner cleaned since,
+        the silo was filled since (armed again), the Pi or Wi-Fi trouble is gone, or a Pi / Wi-Fi one older than a day."""
+        k = item.get("key")
+        if k not in REMIND:
+            return False
+        age = (now or time.time()) - (item.get("at") or 0)
+        if k.startswith("pi_") or k == "net_weak":
+            return age > REMIND_OLD_S or k not in self.pi_on
+        if k == "silo_low":
+            return bool(self.state.get("silo_armed"))
+        if k == "ash_bin":
+            emptied = (self.settings.get("ash") or {}).get("emptied_at") if self.settings else None
+            return bool(emptied) and emptied != self.state.get("ash_bin_for")
+        if k == "ash_clean":
+            mark = ((self.settings.get("health") or {}).get("cleaned_at") or 0) if self.settings else 0
+            return mark != (self.state.get("clean_for") or 0)
+        return False
 
     def _send_loop(self):
         while True:
@@ -642,6 +682,7 @@ class Notifier:
         """Send one message now (with retries and growing waits). When it keeps failing: an important one (KEEP) is
         kept for later (keep=True), the others are logged and dropped."""
         waits = self.RETRIES if retries is None else retries
+        label = item["key"] + (f" {item['what']}" if item.get("what") else "")   # "phone status": which answer
         png = self._graph(item) if getattr(self.backend, "attachments", False) else None
         for i in range(len(waits) + 1):
             c = self.cfg()
@@ -670,7 +711,7 @@ class Notifier:
                     self.own_ids.append(str(mid))
                 self._sent(item)
                 self._result(item["key"], True, "sent")
-                self.log(f"ntfy: sent {item['key']} (ok)")       # one line per message result (never the topic)
+                self.log(f"ntfy: sent {label} (ok)")             # one line per message result (never the topic)
                 return True
             except SendError as e:
                 msg = _scrub(str(e), topic)
@@ -679,7 +720,7 @@ class Notifier:
                     self._result(item["key"], False, msg, e.kind)
                     short = msg if len(msg) <= 80 else msg[:77] + "..."
                     if e.kind != "net" or not self._net_fail_logged:     # no connection: one line per outage
-                        self.log(f"ntfy: failed {item['key']}: {short}"
+                        self.log(f"ntfy: failed {label}: {short}"
                                  + (" (more failures are not logged until it works again)" if e.kind == "net" else ""))
                     self._net_fail_logged = self._net_fail_logged or e.kind == "net"
                     if keep and item.get("key") in KEEP and (e.retry or e.kind == "cert"):
@@ -688,7 +729,8 @@ class Notifier:
                         with self.lock:
                             self.inflight.pop(item["rk"], None)
                     return False
-                self.log(f"# alerts: '{item['key']}' to {mask(topic)} failed ({msg}); new try in {waits[i]} s")
+                if e.kind != "net" or not self._net_fail_logged:     # 1.1.1: quiet during an outage already logged
+                    self.log(f"# alerts: '{label}' to {mask(topic)} failed ({msg}); new try in {waits[i]} s")
                 self.sleep(waits[i])
         return False
 
@@ -728,6 +770,8 @@ class Notifier:
         if ok:
             if self._net_fail_logged:
                 self.log("ntfy: sending works again")
+            if self._net_fail_mono is not None:
+                self._wake_phone()                        # the internet is back: the phone listener tries at once
             self._net_fail_mono, self._net_fail_logged, self.net_split = None, False, False
         elif kind == "net" and self._net_fail_mono is None:
             self._net_fail_mono = self.mono()
@@ -736,6 +780,15 @@ class Notifier:
             if ok:
                 self.state["last_ok_t"] = self.last["t"]
             self._save_state()
+
+    def _wake_phone(self):
+        """The internet looks back (a send worked, or pi-health says so): the phone-command listener tries now."""
+        p = self.phone
+        if p is not None and hasattr(p, "net_back"):
+            try:
+                p.net_back()
+            except Exception:
+                pass
 
     def _topic_changed(self):
         """Settings listener: after "New topic", one last message to the OLD topic (when alerts are on)."""
@@ -926,8 +979,12 @@ class Notifier:
         mono = self._mono(now) if mono is None else mono
         if down:
             self._host_ok_mono = None
+            self._host_down = True
         elif self._host_ok_mono is None:
             self._host_ok_mono = mono                     # the Pi itself is online from here
+        if not down and self._host_down:
+            self._host_down = False
+            self._wake_phone()                            # pi-health: the internet is back
         split = (not down and self._net_fail_mono is not None
                  and mono - max(self._net_fail_mono, self._host_ok_mono) >= NET_SPLIT_S)
         if split and not self.net_split:

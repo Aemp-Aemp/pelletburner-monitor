@@ -16,21 +16,16 @@ if ! command -v nmcli >/dev/null 2>&1; then
   exit 0
 fi
 mkdir -p /usr/local/lib/pelletpi "$APP/data"
+# a first install turns the timer on; a refresh (the unit is there) only when it is on now: turned off stays off
+FIRST=""
+[ -f /etc/systemd/system/pelletpi-wifi-watchdog.timer ] || FIRST=1
 
-# the setup hotspot: installed when missing; when there, only its program file is refreshed (a service that
-# was turned off on purpose stays off) and it restarts unless its hotspot is open right now
+# the setup hotspot: installed when missing; when there, its program and unit file are refreshed (REFRESH=1: a
+# service that was turned off on purpose stays off) and it restarts when they changed, unless its hotspot is open
 if [ ! -f /etc/systemd/system/pelletpi-wifi-setup.service ]; then
   sh "$HERE/install-wifi-setup.sh" || echo "Wi-Fi setup hotspot not installed"
 else
-  sed 's/\r$//' "$HERE/pelletpi_wifi_setup.py" > /usr/local/lib/pelletpi/pelletpi_wifi_setup.py.new
-  if ! cmp -s /usr/local/lib/pelletpi/pelletpi_wifi_setup.py.new /usr/local/lib/pelletpi/pelletpi_wifi_setup.py; then
-    mv -f /usr/local/lib/pelletpi/pelletpi_wifi_setup.py.new /usr/local/lib/pelletpi/pelletpi_wifi_setup.py
-    if ! nmcli -t -f NAME connection show --active 2>/dev/null | grep -qx pelletpi-setup; then
-      systemctl try-restart pelletpi-wifi-setup.service || true
-    fi
-  else
-    rm -f /usr/local/lib/pelletpi/pelletpi_wifi_setup.py.new
-  fi
+  REFRESH=1 sh "$HERE/install-wifi-setup.sh" || echo "Wi-Fi setup hotspot not refreshed"
 fi
 
 sed 's/\r$//' "$HERE/pelletpi_wifi_watchdog.py" > /usr/local/lib/pelletpi/pelletpi_wifi_watchdog.py
@@ -72,6 +67,10 @@ WantedBy=timers.target
 EOF
 
 systemctl daemon-reload
-systemctl enable pelletpi-wifi-watchdog.timer
-systemctl restart pelletpi-wifi-watchdog.timer
+if [ -n "$FIRST" ] || systemctl is-enabled --quiet pelletpi-wifi-watchdog.timer 2>/dev/null; then
+  systemctl enable pelletpi-wifi-watchdog.timer
+  systemctl restart pelletpi-wifi-watchdog.timer
+else
+  echo "Wi-Fi watchdog timer left off (it was turned off)"
+fi
 echo "Wi-Fi watchdog installed (events in $APP/data/wifi-watchdog.jsonl)."

@@ -1106,11 +1106,11 @@ const GR_TXT={
   r_flame:"Time to flame", r_full:"Time to full heat", r_failed:"Starts that did not light", r_power_flame:"Flame at full power",
   r_short:"Short burns (under 30 min)", r_wx:"Pellets against the weather", of:"{a} of {n}", u_wx:"{a} kg at {t} °C",
   v_better:"better", v_worse:"worse", v_same:"the same", v_few:"too few to say", v_batch:"no verdict (new pellets)",
-  v_learning:"learning: {n} of {need} days",
+  v_learning:"learning: {n} of {need} days", v_learn_ok:"learning: enough days, the weather does not explain them yet",
   ch_how:"Better or worse only with at least {need} starts (or days) on each side, when the middle halves of the two sides do not overlap. Medians, so one odd start does not decide it. Starts that did not light and short burns: at least 30 points apart and 3 more.",
   wx_h:"Pellets and the weather", wx_sub:"Each dot is one full day (06:00 to 06:00) · the line is your house",
-  wx_learn:"Learning: {n} of {need} days", wx_spread:"Learning: the days so far had too alike weather ({s} °C apart, needs {need} °C).",
-  wx_fit:"Learning: the days do not follow the weather clearly enough yet.", wx_flat:"Until then: about {a} kg a day on average.",
+  wx_learn:"Learning: {n} of {need} days", wx_learn_ok:"Enough days, but the weather does not explain them clearly yet", wx_spread:"The days so far had too alike weather ({s} °C apart, needs {need} °C).",
+  wx_flat:"Until then: about {a} kg a day on average.",
   wx_off:"Needs the outside temperature: Settings → Outside temperature.",
   wx_learn_how:"A day counts with at least 23 h recorded and some burning. A heating plan change starts again.",
   wx_next:"Next {n} days: about {a} kg", wx_next_r:"Next {n} days: roughly {a} kg", wx_last:"Pellets at home last to about {d}.", wx_buy:"Buy by {d}.",
@@ -1133,11 +1133,11 @@ const GR_TXT={
   r_flame:"Tid til flamme", r_full:"Tid til fuld varme", r_failed:"Starter, der ikke tændte", r_power_flame:"Flamme ved fuld ydelse",
   r_short:"Korte fyringer (under 30 min)", r_wx:"Piller i forhold til vejret", of:"{a} af {n}", u_wx:"{a} kg ved {t} °C",
   v_better:"bedre", v_worse:"værre", v_same:"det samme", v_few:"for få til at sige", v_batch:"ingen dom (nye piller)",
-  v_learning:"lærer: {n} af {need} dage",
+  v_learning:"lærer: {n} af {need} dage", v_learn_ok:"lærer: nok dage, vejret forklarer dem ikke endnu",
   ch_how:"Bedre eller værre kun med mindst {need} starter (eller dage) på hver side, når de midterste halvdele af de to sider ikke overlapper. Medianer, så én skæv start ikke afgør det. Starter, der ikke tændte, og korte fyringer: mindst 30 procentpoint og 3 flere.",
   wx_h:"Piller og vejret", wx_sub:"Hver prik er ét helt døgn (06:00 til 06:00) · linjen er dit hus",
-  wx_learn:"Lærer: {n} af {need} dage", wx_spread:"Lærer: dagene indtil nu havde for ens vejr ({s} °C imellem, skal være {need} °C).",
-  wx_fit:"Lærer: dagene følger endnu ikke vejret tydeligt nok.", wx_flat:"Indtil da: ca. {a} kg om dagen i snit.",
+  wx_learn:"Lærer: {n} af {need} dage", wx_learn_ok:"Nok dage, men vejret forklarer dem ikke tydeligt endnu", wx_spread:"Dagene indtil nu havde for ens vejr ({s} °C imellem, skal være {need} °C).",
+  wx_flat:"Indtil da: ca. {a} kg om dagen i snit.",
   wx_off:"Kræver udetemperaturen: Indstillinger → Udetemperatur.",
   wx_learn_how:"Et døgn tæller med mindst 23 timers målinger og noget fyring. En ændret varmeplan starter forfra.",
   wx_next:"De næste {n} dage: ca. {a} kg", wx_next_r:"De næste {n} dage: omkring {a} kg", wx_last:"Pillerne derhjemme rækker til ca. {d}.", wx_buy:"Køb senest {d}.",
@@ -1151,6 +1151,9 @@ const grT=(k,p)=>{ let s=(GR_TXT[LANG]||GR_TXT.en)[k]; if(s==null) s=k; for(cons
 const clParts=w=>(w||[]).map(x=>grT("cl_"+x)).join(", ");
 const chParts=c=>(c.parts||[]).map(p=>p.k==="cfg"?ccChange(p):p.k==="batch"?grT("ch_p_batch",{n:p.name})
   :p.what&&p.what.length?grT("ch_p_cleaned",{w:clParts(p.what)}):grT("ch_p_clean")).join(", ");
+// "learning: 6 of 14 days" only while days are missing; with enough days the server says why it is not clear yet
+const wxFew=o=>o.why?o.why==="days":o.n<o.need;
+const chVerdict=r=>r.v!=="learning"?grT("v_"+r.v):wxFew(r)?grT("v_learning",{n:r.n,need:r.need}):grT("v_learn_ok");
 let CH_PICK=null, CH_ARGS=null;            // the change picked (its time), and what was drawn last (for the picker)
 function chDraw(el,ch,wx,c){
   CH_ARGS=[el&&el.id,ch,wx,c];
@@ -1167,10 +1170,10 @@ function chDraw(el,ch,wx,c){
     if(r.k==="wx") return r.v==="learning"?["–","–"]:[r.before!=null?grT("u_wx",{a:fmt(r.before,1),t:r.ref_c||0}):"–",r.after!=null?grT("u_wx",{a:fmt(r.after,1),t:r.ref_c||0}):"–"];
     const u=r.k==="power_flame"?"":" min", d=r.k==="flame"?1:0; return [r.before!=null?fmt(r.before,d)+u:"–",r.after!=null?fmt(r.after,d)+u:"–"]; };
   const vcol={better:c.ok,worse:c.warn}, td=`padding:6px 8px 6px 0;border-top:1px solid ${c.grid};text-align:left;vertical-align:top`;
-  const rows=C.rows.map(r=>{ const [b,a]=val(r), vt=r.v==="learning"?grT("v_learning",{n:r.n,need:r.need}):grT("v_"+r.v);
+  const rows=C.rows.map(r=>{ const [b,a]=val(r), vt=chVerdict(r);
     return `<tr class="chRow" data-k="${r.k}" data-v="${r.v}"><td style="${td}">${esc(grT("r_"+r.k))}</td><td style="${td};white-space:nowrap">${esc(b)}</td><td style="${td};white-space:nowrap"><b>${esc(a)}</b></td><td style="${td};color:${vcol[r.v]||c.dim}"><span aria-hidden="true">●</span> ${esc(vt)}</td></tr>`; }).join("");
   // a phone: one stacked block per row (name, then before → after and the verdict), no narrow columns
-  const narrow=grW(el)<480, rowsN=C.rows.map(r=>{ const [b,a]=val(r), vt=r.v==="learning"?grT("v_learning",{n:r.n,need:r.need}):grT("v_"+r.v);
+  const narrow=grW(el)<480, rowsN=C.rows.map(r=>{ const [b,a]=val(r), vt=chVerdict(r);
     return `<div class="chRow" data-k="${r.k}" data-v="${r.v}" style="padding:7px 0;border-top:1px solid ${c.grid}"><b style="font-weight:600">${esc(grT("r_"+r.k))}</b><br>
       <span style="color:${c.dim}">${esc(grT("c_b"))}</span> ${esc(b)} <span style="color:${c.dim}">→ ${esc(grT("c_a"))}</span> <b>${esc(a)}</b> · <span style="color:${vcol[r.v]||c.dim}">${esc(vt)}</span></div>`; }).join("");
   el.innerHTML=`${c.head(grT("ch_h"),grT("ch_sub"))}${pick}
@@ -1214,8 +1217,8 @@ function pwDraw(el,wx,stock,c,on,w){
   const old=w&&w.enabled&&w.age_min!=null&&w.age_min>1440?(w.at||(Date.now()/1000-w.age_min*60)):0;
   const stale=old?`<p id="wxStale" style="margin:8px 0 0;font-weight:600">${esc(grT("wx_stale",{d:dmon(old)}))}</p>`:"";
   if(!wx.learned){
-    const why=wx.why==="spread"?grT("wx_spread",{s:fmt(wx.spread,1),need:fmt(wx.need_spread,0)}):wx.why==="fit"?grT("wx_fit"):"";
-    el.innerHTML=`${head}<div id="wxLearn" style="margin-top:10px;font-size:17px;font-weight:650;color:${c.dim}">${esc(grT("wx_learn",{n:wx.n,need:wx.need}))}</div>
+    const few=wxFew(wx), why=!few&&wx.why==="spread"?grT("wx_spread",{s:fmt(wx.spread,1),need:fmt(wx.need_spread,0)}):"";
+    el.innerHTML=`${head}<div id="wxLearn" style="margin-top:10px;font-size:17px;font-weight:650;color:${c.dim}">${esc(few?grT("wx_learn",{n:wx.n,need:wx.need}):grT("wx_learn_ok"))}</div>
       ${stale}${why?`<p style="margin:6px 0 0">${esc(why)}</p>`:""}${wx.flat!=null?`<p style="margin:6px 0 0">${esc(grT("wx_flat",{a:fmt(wx.flat,1)}))}</p>`:""}
       <p style="margin:6px 0 0;color:${c.dim};font-size:13px">${esc(on===false&&!wx.n?grT("wx_off"):grT("wx_learn_how"))}</p>`;
     return; }
@@ -1346,7 +1349,7 @@ const I18N={
   at_start:"already in alarm when the program started", found_restart:"found at restart", path_at_start:"It was already in alarm when the program started, so what came before is not known.",
   last30:"This alarm, last 30 days", today:"today", first30:"First time in 30 days.", times30:"{n}× in 30 days",
   add:"+ Add delivery", counted:"I counted", using:"Using {p} kg a day (last {n} days).", using_wx:"Buy-by date from the weather forecast and your house's line (see below).", using_wait:"The daily use shows after the first full day of burning.", using_early:"About {p} kg a day so far ({n} days, more accurate after 5).", using_early1:"About {p} kg a day so far (1 day, more accurate after 5).", pel_est:"estimate", pel_est_home:"estimate · bags, store and the boiler's silo", pel_est_why:"An estimate from how long and how hard the burner ran. Press “I counted” now and then: each count makes the estimate more accurate.", pel_corr:"Estimate corrected by your counts ({n}): the burner uses about {f} % of the calculated amount.",
-  ab_title:"Ash bin", batch_new:"New batch", batch_new_q:"Name of the pellets you use from now on (e.g. the brand on the bag). Without a delivery.", ab_fill_q:"How full was the bin?", ab_f_full:"Full", ab_f_forgot:"Forgot last time", ab_learned:"Ash share {p} %, learned from {n} emptyings.", ab_learned1:"Ash share {p} %, learned from 1 emptying.", pl_stopat:"Stop at power", pl_stopat_ph:"normal {p}", u_h:"h", ev_wait_warm:"Waiting: boiler still warm", ab_ch_bar:"Ash made per day (g)", ab_ch_line:"In the bin since emptied (kg)", ab_ch_full:"Bin full", ab_ch_note:"From the pellets burned × {p} % ash. An estimate: there is no ash sensor.", ab_full_at:"Full around {d}", ab_need_size:"Set the bin size under Settings → Advanced to see when it is full.", ab_wait:"A date shows after a day of burning.", hl_sub:"Compared with this burner’s own normal since it was cleaned {d}.", hl_cleaned:"I cleaned the burner", hl_cleaned_q:"What did you clean?", cl_burner:"Burner pot and ash", cl_burner_s:"Time to flame and failed starts learn again", cl_fan:"Fan and chamber", cl_fan_s:"The fan’s normal speed is learned again", cl_sensor:"Flame sensor glass", cl_sensor_s:"The flame sensor learns again", cl_none:"Tick at least one.", hl_why:"No fixed numbers: each check compares the latest starts or days with the first ones after the last cleaning. Works without internet.", ab_none_short:"Press “Just emptied” on the Pellets & ash tab after emptying it.", ab_since_short:"Emptied {d} ({n})", ab_est:"estimate", ab_none:"Press “Just emptied” the next time you empty the ash bin. From then on the page estimates how full it is.", ab_since:"Emptied {d} ({n}) · about {kg} kg pellets burned since · ≈ {ash} ash", ab_emptied:"Just emptied", ab_q:"Mark the ash bin as emptied now?", led_set:"{d} · counted / delivered", burned_since:"Burned since", at_home_now:"At home now",
+  ab_title:"Ash bin", batch_new:"New batch", batch_new_q:"Name of the pellets you use from now on (e.g. the brand on the bag). Without a delivery.", ab_fill_q:"How full was the bin?", ab_f_full:"Full", ab_f_forgot:"Forgot last time", ab_learned:"Ash share {p} %, learned from {n} emptyings.", ab_learned1:"Ash share {p} %, learned from 1 emptying.", pl_stopat:"Stop at power", pl_stopat_ph:"normal {p}", u_h:"h", ev_wait_warm:"Waiting: boiler still warm", ab_ch_bar:"Ash made per day (g)", ab_ch_line:"In the bin since emptied (kg)", ab_ch_full:"Bin full", ab_ch_note:"From the pellets burned × {p} % ash. An estimate: there is no ash sensor.", ab_full_at:"Full around {d}", ab_full_since:"Full since about {d}: empty it", ab_need_size:"Set the bin size under Settings → Advanced to see when it is full.", ab_wait:"A date shows after a day of burning.", hl_sub:"Compared with this burner’s own normal since it was cleaned {d}.", hl_cleaned:"I cleaned the burner", hl_cleaned_q:"What did you clean?", cl_burner:"Burner pot and ash", cl_burner_s:"Time to flame and failed starts learn again", cl_fan:"Fan and chamber", cl_fan_s:"The fan’s normal speed is learned again", cl_sensor:"Flame sensor glass", cl_sensor_s:"The flame sensor learns again", cl_none:"Tick at least one.", hl_why:"No fixed numbers: each check compares the latest starts or days with the first ones after the last cleaning. Works without internet.", ab_none_short:"Press “Just emptied” on the Pellets & ash tab after emptying it.", ab_since_short:"Emptied {d} ({n})", ab_est:"estimate", ab_none:"Press “Just emptied” the next time you empty the ash bin. From then on the page estimates how full it is.", ab_since:"Emptied {d} ({n}) · about {kg} kg pellets burned since · ≈ {ash} ash", ab_emptied:"Just emptied", ab_q:"Mark the ash bin as emptied now?", led_set:"{d} · counted / delivered", burned_since:"Burned since", at_home_now:"At home now",
   pallet:"Pallet", bag:"Bag", other:"Other", u_pallet:"pallet", u_pallets:"pallets", u_bag:"bag", u_bags:"bags",
   new_total:"New total", save:"Save", close:"Close", batch_name:"Pellet name (optional)", batch_note:"A name starts a new batch colour.",
   count_h:"I counted", bags15:"Bags × 15", kg_in:"kg", kg_ph:"kg", saved:"Saved.", save_fail:"Not saved.", bad_kg:"Enter a weight in kg.",
@@ -1498,7 +1501,7 @@ const I18N={
   at_start:"var allerede i alarm, da programmet startede", found_restart:"fundet ved genstart", path_at_start:"Den var allerede i alarm, da programmet startede, så hvad der skete før, vides ikke.",
   last30:"Denne alarm, sidste 30 dage", today:"i dag", first30:"Første gang i 30 dage.", times30:"{n}× på 30 dage",
   add:"+ Ny levering", counted:"Jeg har talt", using:"Bruger {p} kg om dagen (seneste {n} dage).", using_wx:"Købsdatoen er ud fra vejrudsigten og dit hus' linje (se nedenfor).", using_wait:"Forbruget pr. dag vises efter den første hele dag med fyring.", using_early:"Ca. {p} kg om dagen indtil nu ({n} dage, mere præcist efter 5).", using_early1:"Ca. {p} kg om dagen indtil nu (1 dag, mere præcist efter 5).", pel_est:"skøn", pel_est_home:"skøn · sække, lager og kedlens silo", pel_est_why:"Et skøn ud fra hvor længe og hvor hårdt brænderen har kørt. Tryk “Jeg har talt” en gang imellem: hver optælling gør skønnet mere præcist.", pel_corr:"Skønnet er rettet efter jeres optællinger ({n}): brænderen bruger ca. {f} % af den beregnede mængde.",
-  ab_title:"Askeskuffe", batch_new:"Nyt parti", batch_new_q:"Navn på de piller du bruger fra nu (f.eks. mærket på sækken). Uden en levering.", ab_fill_q:"Hvor fuld var skuffen?", ab_f_full:"Fuld", ab_f_forgot:"Glemte sidst", ab_learned:"Askeandel {p} %, lært af {n} tømninger.", ab_learned1:"Askeandel {p} %, lært af 1 tømning.", pl_stopat:"Stop ved effekt", pl_stopat_ph:"normal {p}", u_h:"t", ev_wait_warm:"Venter: kedlen er stadig varm", ab_ch_bar:"Aske pr. dag (g)", ab_ch_line:"I skuffen siden tømning (kg)", ab_ch_full:"Skuffen fuld", ab_ch_note:"Ud fra brændte piller × {p} % aske. Et skøn: der er ingen askeføler.", ab_full_at:"Fuld omkring {d}", ab_need_size:"Sæt skuffens størrelse under Indstillinger → Avanceret for at se hvornår den er fuld.", ab_wait:"En dato vises efter en dags fyring.", hl_sub:"Sammenlignet med brænderens egen normal siden rensningen {d}.", hl_cleaned:"Jeg har renset brænderen", hl_cleaned_q:"Hvad har du renset?", cl_burner:"Brænder, herd og aske", cl_burner_s:"Tid til flamme og starter der ikke tændte læres forfra", cl_fan:"Røgsuger og brændkammer", cl_fan_s:"Røgsugerens normale omdrejninger læres forfra", cl_sensor:"Flammefølerens glas", cl_sensor_s:"Flammeføleren lærer forfra", cl_none:"Sæt mindst ét flueben.", hl_why:"Ingen faste tal: hvert tjek sammenligner de seneste starter eller dage med de første efter sidste rensning. Virker uden internet.", ab_none_short:"Tryk “Lige tømt” under Piller & aske når I har tømt den.", ab_since_short:"Tømt {d} ({n})", ab_est:"skøn", ab_none:"Tryk “Lige tømt” næste gang I tømmer askeskuffen. Derefter skønner siden hvor fuld den er.", ab_since:"Tømt {d} ({n}) · ca. {kg} kg piller brændt siden · ≈ {ash} aske", ab_emptied:"Lige tømt", ab_q:"Markér askeskuffen som tømt nu?", led_set:"{d} · talt / leveret", burned_since:"Brændt siden", at_home_now:"Hjemme nu",
+  ab_title:"Askeskuffe", batch_new:"Nyt parti", batch_new_q:"Navn på de piller du bruger fra nu (f.eks. mærket på sækken). Uden en levering.", ab_fill_q:"Hvor fuld var skuffen?", ab_f_full:"Fuld", ab_f_forgot:"Glemte sidst", ab_learned:"Askeandel {p} %, lært af {n} tømninger.", ab_learned1:"Askeandel {p} %, lært af 1 tømning.", pl_stopat:"Stop ved effekt", pl_stopat_ph:"normal {p}", u_h:"t", ev_wait_warm:"Venter: kedlen er stadig varm", ab_ch_bar:"Aske pr. dag (g)", ab_ch_line:"I skuffen siden tømning (kg)", ab_ch_full:"Skuffen fuld", ab_ch_note:"Ud fra brændte piller × {p} % aske. Et skøn: der er ingen askeføler.", ab_full_at:"Fuld omkring {d}", ab_full_since:"Fuld siden ca. {d}: tøm den", ab_need_size:"Sæt skuffens størrelse under Indstillinger → Avanceret for at se hvornår den er fuld.", ab_wait:"En dato vises efter en dags fyring.", hl_sub:"Sammenlignet med brænderens egen normal siden rensningen {d}.", hl_cleaned:"Jeg har renset brænderen", hl_cleaned_q:"Hvad har du renset?", cl_burner:"Brænder, herd og aske", cl_burner_s:"Tid til flamme og starter der ikke tændte læres forfra", cl_fan:"Røgsuger og brændkammer", cl_fan_s:"Røgsugerens normale omdrejninger læres forfra", cl_sensor:"Flammefølerens glas", cl_sensor_s:"Flammeføleren lærer forfra", cl_none:"Sæt mindst ét flueben.", hl_why:"Ingen faste tal: hvert tjek sammenligner de seneste starter eller dage med de første efter sidste rensning. Virker uden internet.", ab_none_short:"Tryk “Lige tømt” under Piller & aske når I har tømt den.", ab_since_short:"Tømt {d} ({n})", ab_est:"skøn", ab_none:"Tryk “Lige tømt” næste gang I tømmer askeskuffen. Derefter skønner siden hvor fuld den er.", ab_since:"Tømt {d} ({n}) · ca. {kg} kg piller brændt siden · ≈ {ash} aske", ab_emptied:"Lige tømt", ab_q:"Markér askeskuffen som tømt nu?", led_set:"{d} · talt / leveret", burned_since:"Brændt siden", at_home_now:"Hjemme nu",
   pallet:"Palle", bag:"Sæk", other:"Andet", u_pallet:"palle", u_pallets:"paller", u_bag:"sæk", u_bags:"sække",
   new_total:"Ny total", save:"Gem", close:"Luk", batch_name:"Pillenavn (valgfrit)", batch_note:"Et navn starter en ny partifarve.",
   count_h:"Jeg har talt", bags15:"Sække × 15", kg_in:"kg", kg_ph:"kg", saved:"Gemt.", save_fail:"Ikke gemt.", bad_kg:"Skriv en vægt i kg.",
@@ -1746,14 +1749,14 @@ Object.assign(I18N.da,{
   nt_phone:"Din telefon", nt_tell:"Giv mig besked om", nt_g_problems:"Problemer", nt_g_reminders:"Påmindelser", nt_g_activity:"Aktivitet", nt_own:"Egen server og certifikater"});
 // Long term (History) and "Pellets bought in earlier years" (Settings → Pellets & ash)
 Object.assign(I18N.en,{
-  lt_sec:"Long term", lt_sec_s:"One small row a day, kept for ever · kg only", lt_err:"This card could not be drawn.", lt_about:"about {v}",
+  lt_sec:"Long term", lt_sec_s:"One small row a day, kept for ever", lt_err:"This card could not be drawn.", lt_about:"about {v}",
   lt_p_h:"Pellets this year", lt_p_sub:"Per month against last season, or added up from 1 July", lt_month:"Per month", lt_total:"Added up",
   lt_less:"{p} % less than last season so far", lt_more:"{p} % more than last season so far", lt_same:"About the same as last season so far",
   lt_since:"{kg} since {d}", lt_jul1:"1 July", lt_none:"No pellets counted yet this season", lt_none_yet:"Nothing to add up yet: the first day of this season is not over.",
   lt_p_less:"{p} % less", lt_p_more:"{p} % more", lt_p_same:"about the same",
   lt_w_cold:"{p} % colder than normal", lt_w_mild:"{p} % milder than normal", lt_w_cold_s:"{p} % colder", lt_w_mild_s:"{p} % milder",
   lt_wp_cold:"colder", lt_wp_mild:"milder", lt_wp_norm:"about normal",
-  lt_nn_off:"Compared with a normal winter once the outside temperature is on (Settings).", lt_nn_wait:"The normal winter is not fetched yet: it needs internet once.", lt_nn_short:"needs the normal winter",
+  lt_nn_off:"Compared with a normal winter once the outside temperature is on (Settings).", lt_nn_wait:"The normal winter is not fetched yet.", lt_nn_busy:"The normal winter is being fetched now.", lt_nn_err:"The normal winter could not be fetched yet (no internet?). The monitor tries again within 6 h.", lt_nn_short:"needs the normal winter",
   lt_mo_sofar:"{m} so far", lt_mo_sofar_s:"{a} to {b}; the same days last year: {kg}", lt_mo_sofar_s0:"{a} to {b}",
   lt_season:"This season so far", lt_season_s1:"since 1 July", lt_season_s0:"since {d}, the monitor’s first day this season", lt_season_last:"· last season, same days: {kg}",
   lt_pace:"On pace for", lt_pace_s:"if the rest of the winter is normal", lt_pace_s0:"from {d} to 30 June, if the rest of the winter is normal",
@@ -1770,9 +1773,9 @@ Object.assign(I18N.en,{
   lt_wx_tip:"Weather: {w} ({a} degree days, normal {b})", lt_wx_tip_little:"Weather: summer, little heating", lt_tip_click:"Click to see the days", lt_show_days:"show the days",
   lt_all_months:"← All months", lt_mo_before:"Month before", lt_mo_next:"Next month",
   lt_d_same:"about the same as", lt_d_less:"{p} % less than", lt_d_more:"{p} % more than",
-  lt_d_head_p:"{m} so far: {kg} in {n}", lt_d_head:"{m}: {kg}", lt_d_vs:", {c} {m}", lt_d_vs_same:", {c} the same days of {m}",
+  lt_d_head_p:"{m} so far: {kg} in {n}", lt_d_head:"{m}: {kg}", lt_d_head_f:"{m}: {kg} in {n} (from {d})", lt_d_head_n:"{m}: {kg} in {n}", lt_d_vs:", {c} {m}", lt_d_vs_same:", {c} the same days of {m}",
   lt_d_aria:"Pellets per day in {m}", lt_kg_day:"kg a day", lt_dd_n:"{n} degree days", lt_d_keys:"Days of the month, use the arrow keys",
-  lt_expected:"{s}, expected", lt_expected_s:"expected", lt_older:"older seasons",
+  lt_expected:"{s}, expected", lt_expected_r:"{s}, expected (rough)", lt_expected_s:"expected", lt_older:"older seasons",
   lt_from_note:"Added up from {d}, the first day this season has. Every season counts from that day, so they compare fairly.",
   lt_since_jul:"kg since 1 July", lt_since_d:"kg since {d}", lt_t_aria:"Pellets added up, one line per season", lt_t_keys:"Days of the season, use the arrow keys",
   lt_h_h:"The house and the winter", lt_h_sub:"Pellets against the cold, so seasons compare fairly",
@@ -1782,7 +1785,8 @@ Object.assign(I18N.en,{
   lt_h_week:"{s}, a week", lt_h_line:"{s}: {r} kg per degree day",
   lt_h_winter_s:"{a} to {b}: {dd} degree days, normal {nd}", lt_h_winter_y:"Winter {s}", lt_h_ranked:"earlier winters, coldest first",
   lt_h_rate_k:"Pellets per degree day", lt_h_rate_s:"last season {r} kg; the slope of the line", lt_h_rate_s0:"the slope of the line",
-  lt_h_hot:"Hot water and standby", lt_h_hot_v:"about {kg} kg a day", lt_h_hot_s:"where the line starts: used even with no cold",
+  lt_h_hot:"Hot water and standby", lt_h_hot_v:"about {kg} kg a day", lt_h_hot_s:"where the line starts: used even with no cold", lt_h_hot_wait:"not known yet: needs some mild days (under 6 degree days)", lt_h_hot_wait_c:"not known yet: needs some cold days (over 12 degree days)", lt_h_hot_wait_x:"not known yet: the days were too alike in temperature",
+  lt_h_rough:"Rough so far: about {r} kg for each degree day. The days were too alike in temperature, so hot water is not known yet.", lt_rough_v:"about {v} (rough)", lt_rough_s:"rough: the days were too alike in temperature", lt_rough_last:"last season’s line is rough", lt_h_line_r:"{s}: {r} kg per degree day, rough", lt_h_on:"on its season’s line",
   lt_h_normal:"In a normal winter", lt_h_normal_s:"last season’s house: {a}; hot water is about {b} of it", lt_h_normal_s0:"hot water is about {b} of it",
   lt_h_noweeks:"A dot comes with each whole week (Monday to Sunday) recorded in full, with heating. None yet.",
   lt_h_aria:"Kilos against degree days, one dot per week", lt_h_ax_x:"degree days in the week →", lt_h_ax_y:"kg in the week", lt_h_keys:"Weeks, use the arrow keys",
@@ -1794,7 +1798,7 @@ Object.assign(I18N.en,{
   lt_b_since:"since {d}", lt_b_this:"this season {v}", lt_b_per:"Hours per start", lt_b_per_s:"this season {a} h, last season {b} h", lt_b_per_s0:"burning hours ÷ starts",
   lt_b_fl_now:"Minutes to flame now", lt_b_fl_same:"same as after the cleaning", lt_b_fl_s:"median of the last 7 days; right after the last cleaning: {a} min", lt_b_fl_s0:"median of the last 7 days",
   lt_b_clean:"Last cleaning", lt_b_clean_v:"{d}, {n} days ago", lt_b_clean_v1:"{d}, 1 day ago", lt_b_clean_s:"cleanings since {d}: {n}",
-  lt_b_clean_none:"none marked yet", lt_b_clean_none_s:"after a clean, press “I cleaned the burner” on the Pellets & ash tab",
+  lt_b_clean_none:"none marked yet", lt_b_clean_none_s:"after a clean, press “I cleaned the burner” under Burner health at the top of this tab",
   lt_b_med:"median of a month, {s}", lt_b_med_old:"median of a month, earlier", lt_b_day:"one day", lt_b_cleaning:"cleaning", lt_b_earlier:"earlier",
   lt_b_fl_none:"No lighting with a measured time to flame yet.",
   lt_b_aria_fl:"Minutes to flame per day and the median of each month", lt_b_aria_st:"Starts per month", lt_b_aria_h:"Burning hours per month",
@@ -1803,14 +1807,14 @@ Object.assign(I18N.en,{
   lt_f_h:"Pellets bought in earlier years", lt_f_s:"Per heating season (1 July to 30 June), in kg. History → Long term spreads them over the days by the weather and marks them as estimated. With the outside temperature off they are spread evenly; turning it on makes the months right.",
   lt_f_cur:"Only the part before the monitor began ({d}).", lt_f_more:"Older seasons", lt_f_err:"Type a whole number from 1 to 30000, or leave it empty."});
 Object.assign(I18N.da,{
-  lt_sec:"Over tid", lt_sec_s:"Én lille række om dagen, gemt for altid · kun kg", lt_err:"Kortet kunne ikke tegnes.", lt_about:"ca. {v}",
+  lt_sec:"Over tid", lt_sec_s:"Én lille række om dagen, gemt for altid", lt_err:"Kortet kunne ikke tegnes.", lt_about:"ca. {v}",
   lt_p_h:"Piller i år", lt_p_sub:"Pr. måned sammenlignet med sidste sæson, eller lagt sammen fra 1. juli", lt_month:"Pr. måned", lt_total:"Lagt sammen",
   lt_less:"{p} % mindre end sidste sæson indtil nu", lt_more:"{p} % mere end sidste sæson indtil nu", lt_same:"Omtrent som sidste sæson indtil nu",
   lt_since:"{kg} siden {d}", lt_jul1:"1. juli", lt_none:"Ingen piller talt endnu i denne sæson", lt_none_yet:"Intet at lægge sammen endnu: sæsonens første dag er ikke slut.",
   lt_p_less:"{p} % mindre", lt_p_more:"{p} % mere", lt_p_same:"omtrent det samme",
   lt_w_cold:"{p} % koldere end normalt", lt_w_mild:"{p} % mildere end normalt", lt_w_cold_s:"{p} % koldere", lt_w_mild_s:"{p} % mildere",
   lt_wp_cold:"koldere", lt_wp_mild:"mildere", lt_wp_norm:"omtrent normal",
-  lt_nn_off:"Sammenlignes med en normal vinter, når udetemperaturen er slået til (Indstillinger).", lt_nn_wait:"Den normale vinter er ikke hentet endnu: det kræver internet én gang.", lt_nn_short:"kræver den normale vinter",
+  lt_nn_off:"Sammenlignes med en normal vinter, når udetemperaturen er slået til (Indstillinger).", lt_nn_wait:"Den normale vinter er ikke hentet endnu.", lt_nn_busy:"Den normale vinter hentes nu.", lt_nn_err:"Den normale vinter kunne ikke hentes endnu (intet internet?). Monitoren prøver igen inden for 6 timer.", lt_nn_short:"kræver den normale vinter",
   lt_mo_sofar:"{m} indtil nu", lt_mo_sofar_s:"{a} til {b}; de samme dage sidste år: {kg}", lt_mo_sofar_s0:"{a} til {b}",
   lt_season:"Denne sæson indtil nu", lt_season_s1:"siden 1. juli", lt_season_s0:"siden {d}, monitorens første dag i denne sæson", lt_season_last:"· sidste sæson, samme dage: {kg}",
   lt_pace:"Sæsonen ender på", lt_pace_s:"hvis resten af vinteren er normal", lt_pace_s0:"fra {d} til 30. juni, hvis resten af vinteren er normal",
@@ -1827,9 +1831,9 @@ Object.assign(I18N.da,{
   lt_wx_tip:"Vejret: {w} ({a} graddage, normalt {b})", lt_wx_tip_little:"Vejret: sommer, kun lidt fyring", lt_tip_click:"Klik for at se dagene", lt_show_days:"vis dagene",
   lt_all_months:"← Alle måneder", lt_mo_before:"Måneden før", lt_mo_next:"Næste måned",
   lt_d_same:"omtrent det samme som", lt_d_less:"{p} % mindre end", lt_d_more:"{p} % mere end",
-  lt_d_head_p:"{m} indtil nu: {kg} på {n}", lt_d_head:"{m}: {kg}", lt_d_vs:", {c} {m}", lt_d_vs_same:", {c} de samme dage i {m}",
+  lt_d_head_p:"{m} indtil nu: {kg} på {n}", lt_d_head:"{m}: {kg}", lt_d_head_f:"{m}: {kg} på {n} (fra {d})", lt_d_head_n:"{m}: {kg} på {n}", lt_d_vs:", {c} {m}", lt_d_vs_same:", {c} de samme dage i {m}",
   lt_d_aria:"Piller pr. dag i {m}", lt_kg_day:"kg om dagen", lt_dd_n:"{n} graddage", lt_d_keys:"Månedens dage, brug piletasterne",
-  lt_expected:"{s}, forventet", lt_expected_s:"forventet", lt_older:"ældre sæsoner",
+  lt_expected:"{s}, forventet", lt_expected_r:"{s}, forventet (groft)", lt_expected_s:"forventet", lt_older:"ældre sæsoner",
   lt_from_note:"Lagt sammen fra {d}, den første dag denne sæson har. Hver sæson tælles fra den dag, så de kan sammenlignes retfærdigt.",
   lt_since_jul:"kg siden 1. juli", lt_since_d:"kg siden {d}", lt_t_aria:"Piller lagt sammen, én linje pr. sæson", lt_t_keys:"Sæsonens dage, brug piletasterne",
   lt_h_h:"Huset og vinteren", lt_h_sub:"Piller i forhold til kulden, så sæsoner kan sammenlignes retfærdigt",
@@ -1839,7 +1843,8 @@ Object.assign(I18N.da,{
   lt_h_week:"{s}, en uge", lt_h_line:"{s}: {r} kg pr. graddag",
   lt_h_winter_s:"{a} til {b}: {dd} graddage, normalt {nd}", lt_h_winter_y:"Vinteren {s}", lt_h_ranked:"tidligere vintre, koldeste først",
   lt_h_rate_k:"Piller pr. graddag", lt_h_rate_s:"sidste sæson {r} kg; linjens hældning", lt_h_rate_s0:"linjens hældning",
-  lt_h_hot:"Varmt vand og standby", lt_h_hot_v:"ca. {kg} kg om dagen", lt_h_hot_s:"hvor linjen starter: bruges også uden kulde",
+  lt_h_hot:"Varmt vand og standby", lt_h_hot_v:"ca. {kg} kg om dagen", lt_h_hot_s:"hvor linjen starter: bruges også uden kulde", lt_h_hot_wait:"kendes ikke endnu: kræver nogle milde dage (under 6 graddage)", lt_h_hot_wait_c:"kendes ikke endnu: kræver nogle kolde dage (over 12 graddage)", lt_h_hot_wait_x:"kendes ikke endnu: dagene lignede hinanden for meget i temperatur",
+  lt_h_rough:"Groft indtil nu: ca. {r} kg for hver graddag. Dagene lignede hinanden for meget i temperatur, så det varme vand kendes ikke endnu.", lt_rough_v:"ca. {v} (groft)", lt_rough_s:"groft: dagene lignede hinanden for meget i temperatur", lt_rough_last:"sidste sæsons linje er grov", lt_h_line_r:"{s}: {r} kg pr. graddag, groft", lt_h_on:"på sæsonens linje",
   lt_h_normal:"I en normal vinter", lt_h_normal_s:"sidste sæsons hus: {a}; varmt vand er ca. {b} af det", lt_h_normal_s0:"varmt vand er ca. {b} af det",
   lt_h_noweeks:"Der kommer en prik for hver hel uge (mandag til søndag), der er målt hele vejen, med fyring. Ingen endnu.",
   lt_h_aria:"Kilo mod graddage, én prik pr. uge", lt_h_ax_x:"graddage i ugen →", lt_h_ax_y:"kg i ugen", lt_h_keys:"Uger, brug piletasterne",
@@ -1851,7 +1856,7 @@ Object.assign(I18N.da,{
   lt_b_since:"siden {d}", lt_b_this:"denne sæson {v}", lt_b_per:"Timer pr. start", lt_b_per_s:"denne sæson {a} t, sidste sæson {b} t", lt_b_per_s0:"fyringstimer ÷ starter",
   lt_b_fl_now:"Minutter til flamme nu", lt_b_fl_same:"som efter rensningen", lt_b_fl_s:"median af de sidste 7 dage; lige efter sidste rensning: {a} min", lt_b_fl_s0:"median af de sidste 7 dage",
   lt_b_clean:"Sidste rensning", lt_b_clean_v:"{d}, for {n} dage siden", lt_b_clean_v1:"{d}, for 1 dag siden", lt_b_clean_s:"rensninger siden {d}: {n}",
-  lt_b_clean_none:"ingen markeret endnu", lt_b_clean_none_s:"tryk “Jeg har renset brænderen” på fanen Piller & aske efter en rensning",
+  lt_b_clean_none:"ingen markeret endnu", lt_b_clean_none_s:"tryk “Jeg har renset brænderen” under Brænderens tilstand øverst på denne fane efter en rensning",
   lt_b_med:"månedens median, {s}", lt_b_med_old:"månedens median, tidligere", lt_b_day:"én dag", lt_b_cleaning:"rensning", lt_b_earlier:"tidligere",
   lt_b_fl_none:"Ingen optænding med målt tid til flamme endnu.",
   lt_b_aria_fl:"Minutter til flamme pr. dag og hver måneds median", lt_b_aria_st:"Starter pr. måned", lt_b_aria_h:"Fyringstimer pr. måned",
@@ -2278,7 +2283,8 @@ function ashSmallHTML(){
 // when the bin will be full: from this boiler's own ash per day (worked out on the PC, offline)
 function ashDueHTML(a,big){
   if(a.full_at){ const soon=a.full_at-nowEp()<2*86400;
-    return `<div style="margin-top:10px;font-weight:650;${soon?"color:var(--alarm)":""}">${esc(t("ab_full_at",{d:new Date(a.full_at*1000).toLocaleDateString(LOC(),{weekday:"short",day:"numeric",month:"short"})}))}</div>`; }
+    // over full: the day it got full (the server sends over), not "full around today" moving along every day
+    return `<div class="abDue" style="margin-top:10px;font-weight:650;${soon?"color:var(--alarm)":""}">${esc(t(a.over?"ab_full_since":"ab_full_at",{d:new Date(a.full_at*1000).toLocaleDateString(LOC(),{weekday:"short",day:"numeric",month:"short"})}))}</div>`; }
   if(!big) return "";
   return `<div class="note" style="margin-top:10px">${esc(!a.bin_kg?t("ab_need_size"):t("ab_wait"))}</div>`;
 }
@@ -2685,8 +2691,8 @@ function healthHead(rows){
   if(!rows.length||rows.some(r=>r.st==="learn")) return {cls:"learn", txt:t("bh_learn"), bad:0};   // "All good" only when every row is ok
   return {cls:"ok", txt:t("bh_ok"), bad:0};
 }
-// clean=true (Pellets & ash): the same card, plus since when it compares and the "I cleaned the burner" button; its rows
-// lead to the same row on History. History: the rows with more to show open in place (Time to flame, Flame sensor,
+// History (the only caller now): the card with the "I cleaned the burner" button. clean=true: rows that lead to the
+// same row on History (not used at the moment). History: the rows with more to show open in place (Time to flame, Flame sensor,
 // Fire rescues), closed while the check is fine and open by themselves when it is not, unless the owner chose.
 function healthChecklistHTML(clean){
   if(!OPT) return "";
@@ -3517,7 +3523,7 @@ function renderPellets(){
   if(OPT&&OPT.wx) pwDraw(document.getElementById("wxHelp"),OPT.wx,s,GR_COL,!!(S&&S.weather&&S.weather.enabled),S&&S.weather);
   const wd=(S&&S.weather&&S.weather.enabled&&S.weather.days)||{}, sh=fa==null?[]:days;   // no finished day that burned: "No days recorded yet", not empty axes
   bars(document.getElementById("cPPD"), dayLabels(days), sh.map(dayFuel), "#C99A5B", "kg", sh.map(d=>wd[d.day]??null));
-  const noT=S&&S.weather&&S.weather.enabled?sh.filter(d=>wd[d.day]==null).length:0;    // weather on, but days without it
+  const noT=S&&S.weather&&S.weather.enabled?sh.filter(d=>d.day!==dayKey()&&wd[d.day]==null).length:0;    // weather on, but days without it (today has no mean yet)
   if(noT) document.getElementById("cPPD").insertAdjacentHTML("beforeend",`<div class="note" id="ppdNoWx" style="margin-top:4px">${esc(t("ppd_nowx",{n:noT}))}</div>`);
   chartAsh(document.getElementById("cAsh"));
 }
@@ -3811,7 +3817,7 @@ const ltMonY=(y,m)=>sentenceCase(ltMon(m,true))+" "+y;
 const ltDm=s=>ltDay(s).toLocaleDateString(LOC(),{day:"numeric",month:"short"}).replace(/\.$/,"");
 const ltDmy=s=>ltDay(s).toLocaleDateString(LOC(),{day:"numeric",month:"short",year:"numeric"}).replace(/\.$/,"");
 const ltSn=y=>y+"/"+String((y+1)%100).padStart(2,"0");
-const ltKg=v=>nf(v,0)+" kg", ltKg10=v=>nf(Math.round(v/10)*10,0)+" kg";
+const ltKg=v=>nf(v,0)+" kg", ltKg10=v=>nf(Math.round(v/10)*10,0)+" kg", ltKg100=v=>nf(Math.round(v/100)*100,0)+" kg";
 const ltPct=(a,b)=>b>0?(a-b)/b*100:null;
 const ltSum=(a,k)=>a.reduce((s,r)=>s+(r[k]||0),0);
 const ltHas=r=>!!r&&r.kg!=null;
@@ -3838,7 +3844,7 @@ function ltPrep(J){
   const winter=rs=>{ const w=rs.filter(r=>r.dd!=null&&r.nd!=null), dd=ltSum(w,"dd"), nd=ltSum(w,"nd"); return {dd, nd, n:w.length, idx:nd>0?100*dd/nd:null, from:w.length?w[0].d:null, to:w.length?w[w.length-1].d:null}; };
   const est=(J.seasons||[]).filter(s=>s.e>0).map(s=>s.s);
   return {J, rows, byD, CUR, PREV, cur, prev, today, yday, N, FC, FP, F, fitN, need:J.fit_need||14, sofar, c0, lastSame, lsEst, proj, pace,
-    winter, WNOW:winter(cur), sea, est, first:J.first, nstate:J.nstate};
+    winter, WNOW:winter(cur), sea, est, first:J.first, nstate:J.nstate, rough:!!(F&&F.rough)};
 }
 const ltPillH=(cls,txt)=>`<span class="lt-pill ${cls}">${esc(txt)}</span>`;
 // a pill: "13 % less" / "about the same"; est = the other side is estimated (years before the monitor): it says so
@@ -3850,7 +3856,7 @@ function ltWord(idx){                         // a winter against normal, in wor
   return {cls, short:a<3?t("lt_wp_norm"):t(d>0?"lt_w_cold_s":"lt_w_mild_s",{p:a}), txt:a<3?t("lt_wp_norm"):t(d>0?"lt_w_cold":"lt_w_mild",{p:a}),
     pill:a<3?"":ltPillH(cls,t(d>0?"lt_wp_cold":"lt_wp_mild"))}; }
 // why there is no normal winter yet: the outside temperature is off, or it was not fetched yet (needs internet once)
-const ltNoNormal=X=>t(X.nstate==="off"?"lt_nn_off":"lt_nn_wait");
+const ltNoNormal=X=>t({off:"lt_nn_off",busy:"lt_nn_busy",err:"lt_nn_err"}[X.nstate]||"lt_nn_wait");
 const ltDays=n=>t(n===1?"lt_days_1":"lt_days_n",{n});      // "1 day" / "5 days"
 const ltList=(rows,two)=>`<ul class="lt-list${two?" lt-list-2":""}">${rows.map(r=>`<li${r.id?` id="${r.id}"`:""}><span class="k">${esc(r.k)}${r.s?`<small>${r.s.html?r.s.html:esc(r.s)}</small>`:""}</span><span class="v">${esc(r.v)}${r.p?" "+r.p:""}</span></li>`).join("")}</ul>`;
 
@@ -3877,6 +3883,19 @@ const ltSvgX=(svg,ev,w)=>{ const b=svg.getBoundingClientRect(); return (ev.clien
 const ltClamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function ltSeg(opts,cur,attr){ return `<div class="lt-seg" role="group">${opts.map(([v,l])=>`<button type="button" ${attr}="${v}" aria-pressed="${v===cur}">${esc(l)}</button>`).join("")}</div>`; }
 window.addEventListener("scroll",ltTipHide,{passive:true});
+// the charts' hit areas: a mouse shows what is under it while it moves; a finger (no hover) shows the item under the
+// tap, a tap elsewhere hides it. at(ev) shows the item at the pointer, hide() hides, key() shows the keyboard's item.
+// A tap also focuses the area: that focus must not jump to the keyboard's item, and a finger's leave must not hide.
+let LT_HIDE=null, LT_PT=0;
+function ltHitOn(hit,at,hide,key){
+  hit.classList.add("lt-hit"); hit.style.touchAction="pan-y";
+  hit.addEventListener("pointermove",at);
+  hit.addEventListener("pointerdown",e=>{ LT_PT=Date.now(); at(e); LT_HIDE=hide; });
+  hit.addEventListener("pointerleave",e=>{ if(e.pointerType==="mouse") hide(); });
+  hit.addEventListener("blur",hide);
+  hit.addEventListener("focus",()=>{ if(Date.now()-LT_PT>1500) key(); });
+}
+document.addEventListener("pointerdown",e=>{ if(LT_HIDE&&!(e.target&&e.target.closest&&e.target.closest(".lt-hit"))){ const h=LT_HIDE; LT_HIDE=null; h(); } },true);
 
 // ---- the section on History
 function ltSectionHTML(){
@@ -3925,7 +3944,8 @@ function ltPellets(el,X){
   if(!noData) rows.push({k:t("lt_season"), v:ltKg(X.sofar), p:X.lastSame!=null?ltUse(X.sofar,X.lastSame,X.lsEst):"",
     s:(X.c0===CUR+"-07-01"?t("lt_season_s1"):t("lt_season_s0",{d:ltDm(X.c0)}))+(X.lastSame!=null?" "+t("lt_season_last",{kg:ltKg(X.lastSame)}):"")});
   const partStart=!noData&&X.c0!==CUR+"-07-01";
-  if(X.pace!=null) rows.push({k:t("lt_pace"), v:t("lt_about",{v:ltKg10(X.pace)}), s:partStart?t("lt_pace_s0",{d:ltDm(X.c0)}):t("lt_pace_s")});
+  // a rough line (only cold days so far): rounded to 100 kg and called rough
+  if(X.pace!=null) rows.push({k:t("lt_pace"), v:X.rough?t("lt_rough_v",{v:ltKg100(X.pace)}):t("lt_about",{v:ltKg10(X.pace)}), s:(partStart?t("lt_pace_s0",{d:ltDm(X.c0)}):t("lt_pace_s"))+(X.rough?" · "+t("lt_rough_s"):"")});
   else if(!noData) rows.push({k:t("lt_pace"), v:"–", s:!N?t("lt_nn_short"):t("lt_learning",{n:X.fitN,need:X.need})});
   const sp=X.sea(PREV);
   if(sp&&sp.n) rows.push({k:t("lt_last_tot"), v:ltKg(sp.kg), s:ltSn(PREV)+(sp.e?" · "+t(sp.e>=sp.n?"lt_estimated":"lt_part_est"):"")+(sp.n<300?" · "+ltDays(sp.n):"")});
@@ -4005,7 +4025,8 @@ function ltPellets(el,X){
     if(nx&&nx.cur) btn(ltMon(nx.m)+" ›",t("lt_mo_next"),()=>{ LT_ST.mi++; draw(); });
     const ref=s.same||s.prev, p=ref?ltPct(s.cur.kg,ref.kg):null;
     const cmp=p==null?"":Math.abs(p)<1.5?t("lt_d_same"):t(p<0?"lt_d_less":"lt_d_more",{p:nf(Math.abs(p),0)});
-    hl.textContent=s.part?t("lt_d_head_p",{m:sentenceCase(ltMon(s.m,true)),kg:ltKg(s.cur.kg),n:ltDays(s.cur.n)})+(cmp?t(s.same?"lt_d_vs_same":"lt_d_vs",{c:cmp,m:ltMon(s.m,true)+" "+(s.y-1)}):"")+(cmp&&ref.est?" "+t("lt_est_p"):"")+"."
+    // "so far" only for this month; an older month the monitor measured in part says from which day
+    hl.textContent=s.part?t(s.now?"lt_d_head_p":cur[0].dom>1?"lt_d_head_f":"lt_d_head_n",{m:s.now?sentenceCase(ltMon(s.m,true)):name,kg:ltKg(s.cur.kg),n:ltDays(s.cur.n),d:ltDm(cur[0].d)})+(cmp?t(s.same?"lt_d_vs_same":"lt_d_vs",{c:cmp,m:ltMon(s.m,true)+" "+(s.y-1)}):"")+(cmp&&ref.est?" "+t("lt_est_p"):"")+"."
       :t("lt_d_head",{m:name,kg:ltKg(s.cur.kg)})+(cmp?t("lt_d_vs",{c:cmp,m:ltMon(s.m,true)+" "+(s.y-1)}):"")+(cmp&&ref.est?" "+t("lt_est_p"):"")+".";
     leg.innerHTML=`<span>${ltLn("var(--ember)")}${esc(ltMon(s.m)+" "+s.y)}</span>`+(prev.length?`<span>${ltLn("var(--rest)")}${esc(ltMon(s.m)+" "+(s.y-1))}</span>`:"");
     const nd=s.days, H=w<560?220:250, ml=40, mr=10, mt=22, mb=24, pw=w-ml-mr, ph=H-mt-mb;
@@ -4031,12 +4052,11 @@ function ltPellets(el,X){
       [[dC,a],[dP,b]].forEach(([c,r])=>{ if(r){ c.setAttribute("cx",xd(d)); c.setAttribute("cy",Y(r.kg)); c.style.display=""; } else c.style.display="none"; });
       const dd=r=>r.dd!=null?" · "+t("lt_dd_n",{n:nf(r.dd,0)}):"";
       let h=`<b>${esc(ltDm(s.y+"-"+String(s.m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0")))}</b>`;
-      h+=a?`<br>${ltKey("var(--ember)")}<b>${esc(ltKg(a.kg))}</b> ${s.y}${esc(dd(a))}`:`<br>${ltKey("var(--ember)")}${s.y}: –`;
-      if(b) h+=`<br>${ltKey("var(--rest)",b.e)}<b>${esc(ltKg(b.kg))}</b> ${s.y-1}${esc(dd(b))}${b.e?" · "+esc(t("lt_estimated")):""}`;
+      h+=a?`<br>${ltKey("var(--ember)")}${s.y}: <b>${esc(ltKg(a.kg))}</b>${esc(dd(a))}`:`<br>${ltKey("var(--ember)")}${s.y}: –`;
+      if(b) h+=`<br>${ltKey("var(--rest)",b.e)}${s.y-1}: <b>${esc(ltKg(b.kg))}</b>${esc(dd(b))}${b.e?" · "+esc(t("lt_estimated")):""}`;
       ev?ltTip(ev,h):ltFocusTip(dC.style.display==="none"?hit:dC,h); };
     const hide=()=>{ hair.style.display=dC.style.display=dP.style.display="none"; ltTipHide(); };
-    hit.addEventListener("pointermove",e=>show(ltClamp(Math.round((ltSvgX(svg,e,w)-ml)/pw*(nd-1))+1,1,nd),e));
-    hit.addEventListener("pointerleave",hide); hit.addEventListener("blur",hide); hit.addEventListener("focus",()=>show(cd));
+    ltHitOn(hit,e=>show(ltClamp(Math.round((ltSvgX(svg,e,w)-ml)/pw*(nd-1))+1,1,nd),e),hide,()=>show(cd));
     hit.addEventListener("keydown",e=>{ if(e.key==="ArrowLeft"||e.key==="ArrowRight"){ e.preventDefault(); show(ltClamp(cd+(e.key==="ArrowLeft"?-1:1),1,nd)); }
       if(e.key==="Escape"){ LT_ST.mi=null; draw(); } });
   }
@@ -4056,7 +4076,7 @@ function ltPellets(el,X){
     const proj=X.proj.length?[X.sofar].concat(X.proj):[];        // (no kg before s0: the running total is the same)
     const TI=X.cur.length-1;
     const col=x=>x.cur?"var(--ember)":x.s===PREV?"var(--rest)":"var(--rest2)";
-    leg.innerHTML=`<span>${ltLn("var(--ember)")}${esc(ltSn(CUR))}</span>`+(proj.length?`<span>${ltLn("var(--ember)",true)}${esc(t("lt_expected",{s:ltSn(CUR)}))}</span>`:"")
+    leg.innerHTML=`<span>${ltLn("var(--ember)")}${esc(ltSn(CUR))}</span>`+(proj.length?`<span>${ltLn("var(--ember)",true)}${esc(t(X.rough?"lt_expected_r":"lt_expected",{s:ltSn(CUR)}))}</span>`:"")
       +(seasons.some(x=>x.s===PREV)?`<span>${ltLn("var(--rest)")}${esc(ltSn(PREV))}</span>`:"")+(seasons.some(x=>x.old)?`<span>${ltLn("var(--rest2)")}${esc(t("lt_older"))}</span>`:"");
     if(!full) note.innerHTML=`<p class="note" style="margin-top:6px">${esc(t("lt_from_note",{d:ltDm(from)}))}</p>`;
     else if(!proj.length&&X.N) note.innerHTML=`<p class="note" style="margin-top:6px">${esc(t("lt_learning",{n:X.fitN,need:X.need}))}</p>`;
@@ -4077,7 +4097,7 @@ function ltPellets(el,X){
     ltS("circle",{cx:xi(TI),cy:Y(lastV),r:4.5,style:"fill:var(--ember);stroke:var(--card);stroke-width:2"},svg);
     // end labels with short leaders, kept apart
     const labs=seasons.map(x=>{ const e=x.cur?(proj.length?proj[proj.length-1]:lastV):end(x), xe=x.cur?xi(proj.length?TI+proj.length-1:TI):xi(x.cum?x.cum.length-1:364);
-      return {y:Y(e), x:xe, t:narrow?ltSn(x.s).slice(2):ltSn(x.s)+"  "+(x.cur&&proj.length?"~"+ltKg10(e):ltKg(e)), cur:x.cur}; }).sort((a,b)=>a.y-b.y);
+      return {y:Y(e), x:xe, t:narrow?ltSn(x.s).slice(2):ltSn(x.s)+"  "+(x.cur&&proj.length?"~"+(X.rough?ltKg100:ltKg10)(e):ltKg(e)), cur:x.cur}; }).sort((a,b)=>a.y-b.y);
     labs.forEach((l,i)=>{ l.ly=Math.max(l.y,i?labs[i-1].ly+14:mt); });
     for(let i=labs.length-1;i>=0;i--){ const lim=i===labs.length-1?mt+ph:labs[i+1].ly-14; if(labs[i].ly>lim) labs[i].ly=lim; }
     labs.forEach(l=>{ ltS("path",{d:`M${l.x+2},${l.y}L${ml+pw+6},${l.ly}`,style:"fill:none;stroke:var(--axis);stroke-width:1"},svg);
@@ -4098,8 +4118,7 @@ function ltPellets(el,X){
         h+=`<br>${ltKey(col(x),dash)}<b>${esc(ltKg(v))}</b> ${esc(ltSn(x.s)+tag)}`; });
       ev?ltTip(ev,h):ltFocusTip(dots[0],h); };
     const hide=()=>{ hair.style.display="none"; dots.forEach(c=>c.style.display="none"); ltTipHide(); };
-    hit.addEventListener("pointermove",e=>show(ltClamp(Math.round((ltSvgX(svg,e,w)-ml)/pw*365),s0,364),e));
-    hit.addEventListener("pointerleave",hide); hit.addEventListener("blur",hide); hit.addEventListener("focus",()=>show(ci));
+    ltHitOn(hit,e=>show(ltClamp(Math.round((ltSvgX(svg,e,w)-ml)/pw*365),s0,364),e),hide,()=>show(ci));
     hit.addEventListener("keydown",e=>{ if(e.key==="ArrowLeft"||e.key==="ArrowRight"){ e.preventDefault(); show(ltClamp(ci+(e.key==="ArrowLeft"?-7:7),s0,364)); } });
   }
   draw();
@@ -4117,14 +4136,17 @@ function ltHouse(el,X){
     for(const [start,rs] of by) if(rs.length===7&&rs.every(r=>ltHas(r)&&!r.e&&r.dd!=null&&(r.rh||0)>=20)){
       const dd=ltSum(rs,"dd"); if(dd>=35) weeks.push({s,start,rs,dd,kg:ltSum(rs,"kg")}); } });
   const pc=FC&&FP?(1-FC.rate/FP.rate)*100:null;
-  const head=FC&&FP?(Math.abs(pc)<1.5?t("lt_h_same"):t(pc>0?"lt_h_fewer":"lt_h_more",{p:nf(Math.abs(pc),0)}))
+  // a rough line (days too alike in temperature: the base is assumed) is not compared with last season; it says it is rough
+  // nor is a line compared with a rough line of last season
+  const cmp=!!(FC&&FP&&!FC.rough&&!FP.rough);
+  const head=FC&&FC.rough?t("lt_h_rough",{r:nf(FC.rate,2)}):cmp?(Math.abs(pc)<1.5?t("lt_h_same"):t(pc>0?"lt_h_fewer":"lt_h_more",{p:nf(Math.abs(pc),0)}))
     :FC?t("lt_h_rate",{r:nf(FC.rate,2)}):t("lt_h_learn",{n:X.fitN,need:X.need});
   el.innerHTML=`${ltHead(t("lt_h_h"),t("lt_h_sub"))}<div class="lt-head" id="ltHouseHead">${esc(head)}</div><p class="lt-note">${esc(t("lt_dd_what"))}</p>
     <div class="lt-split"><div style="min-width:0"><div class="leg lt-leg" id="ltHouseLeg"></div><div id="ltHouseBox"></div></div><div id="ltHouseList"></div></div>`;
   const leg=el.querySelector("#ltHouseLeg"), box=el.querySelector("#ltHouseBox");
   const hasP=weeks.some(w=>w.s===PREV);
   if(weeks.length) leg.innerHTML=`<span>${ltDot("var(--ember)")}${esc(t("lt_h_week",{s:ltSn(CUR)}))}</span>`+(hasP?`<span>${ltDot("var(--rest)")}${esc(t("lt_h_week",{s:ltSn(PREV)}))}</span>`:"")
-    +(FC?`<span>${ltLn("var(--ember)")}${esc(t("lt_h_line",{s:ltSn(CUR).slice(2),r:nf(FC.rate,2)}))}</span>`:"")+(FP&&hasP?`<span>${ltLn("var(--rest)")}${esc(t("lt_h_line",{s:ltSn(PREV).slice(2),r:nf(FP.rate,2)}))}</span>`:"");
+    +(FC?`<span>${ltLn("var(--ember)",FC.rough)}${esc(t(FC.rough?"lt_h_line_r":"lt_h_line",{s:ltSn(CUR).slice(2),r:nf(FC.rate,2)}))}</span>`:"")+(FP&&hasP?`<span>${ltLn("var(--rest)",FP.rough)}${esc(t(FP.rough?"lt_h_line_r":"lt_h_line",{s:ltSn(PREV).slice(2),r:nf(FP.rate,2)}))}</span>`:"");
   // the list
   const rows=[];
   if(N&&X.WNOW.idx!=null){ const w=ltWord(X.WNOW.idx);
@@ -4132,11 +4154,11 @@ function ltHouse(el,X){
   else rows.push({k:t("lt_winter"), v:"–", s:ltNoNormal(X)});
   if(N){ const er=(X.J.seasons||[]).filter(s=>s.s<CUR&&s.td>=300&&s.nd>0).slice(-5).map(s=>({s:s.s,idx:100*s.dd/s.nd})).sort((a,b)=>b.idx-a.idx);
     er.forEach((o,i)=>{ const x=ltWord(o.idx); rows.push({k:t("lt_h_winter_y",{s:ltSn(o.s)}), v:x.short, p:x.pill, s:i===0?t("lt_h_ranked"):""}); }); }
-  if(FC) rows.push({k:t("lt_h_rate_k"), v:nf(FC.rate,2)+" kg", p:FP?ltUse(FC.rate,FP.rate):"", s:FP?t("lt_h_rate_s",{r:nf(FP.rate,2)}):t("lt_h_rate_s0")});
+  if(FC) rows.push({k:t("lt_h_rate_k"), v:nf(FC.rate,2)+" kg", p:cmp?ltUse(FC.rate,FP.rate):"", s:FC.rough?t("lt_rough_s"):FP?t("lt_h_rate_s",{r:nf(FP.rate,2)})+(FP.rough?" · "+t("lt_rough_last"):""):t("lt_h_rate_s0")});
   else rows.push({k:t("lt_h_rate_k"), v:"–", s:t("lt_learning",{n:X.fitN,need:X.need})});
-  if(FC) rows.push({k:t("lt_h_hot"), v:t("lt_h_hot_v",{kg:nf(FC.base,1)}), s:t("lt_h_hot_s")});
+  if(FC) rows.push(FC.rough?{k:t("lt_h_hot"), v:"–", s:t({mild:"lt_h_hot_wait",cold:"lt_h_hot_wait_c"}[FC.need]||"lt_h_hot_wait_x")}:{k:t("lt_h_hot"), v:t("lt_h_hot_v",{kg:nf(FC.base,1)}), s:t("lt_h_hot_s")});
   if(FC&&N){ const ny=f=>N.reduce((a,v,i)=>a+(i===59?0:f.base+f.rate*v),0), nC=ny(FC), nP=FP?ny(FP):null;
-    rows.push({k:t("lt_h_normal"), v:t("lt_about",{v:ltKg10(nC)}), p:nP?ltUse(nC,nP):"", s:nP?t("lt_h_normal_s",{a:ltKg10(nP),b:ltKg10(FC.base*365)}):t("lt_h_normal_s0",{b:ltKg10(FC.base*365)})}); }
+    rows.push(FC.rough?{k:t("lt_h_normal"), v:t("lt_rough_v",{v:ltKg100(nC)}), s:t("lt_rough_s")}:{k:t("lt_h_normal"), v:t("lt_about",{v:ltKg10(nC)}), p:nP&&cmp?ltUse(nC,nP):"", s:nP?t("lt_h_normal_s",{a:FP.rough?t("lt_rough_v",{v:ltKg100(nP)}):ltKg10(nP),b:ltKg10(FC.base*365)}):t("lt_h_normal_s0",{b:ltKg10(FC.base*365)})}); }
   el.querySelector("#ltHouseList").innerHTML=ltList(rows);
   if(!weeks.length){ box.innerHTML=`<div class="lt-empty" id="ltHouseEmpty">${esc(t("lt_h_noweeks"))}</div>`; return; }
   const W=grW(box,520), H=W<520?250:290, m={l:40,r:12,t:22,b:38}, pw=W-m.l-m.r, ph=H-m.t-m.b;
@@ -4147,7 +4169,7 @@ function ltHouse(el,X){
   tx.forEach(v=>{ if(v) ltS("line",{x1:Xs(v),x2:Xs(v),y1:m.t,y2:m.t+ph,style:"stroke:var(--grid)"},svg); ltTx(svg,Xs(v),m.t+ph+16,ltTick(v),{"text-anchor":v?"middle":"start"}); });
   ltTx(svg,m.l+pw,H-3,t("lt_h_ax_x"),{"text-anchor":"end"}); ltTx(svg,0,11,t("lt_h_ax_y"));
   const lineFor=(f,s,c)=>{ const ws=weeks.filter(p=>p.s===s); if(!f||!ws.length) return; const xm=Math.max(...ws.map(p=>p.dd));
-    ltS("line",{x1:Xs(0),y1:Y(f.base*7),x2:Xs(xm),y2:Y(f.base*7+f.rate*xm),style:`stroke:${c};stroke-width:2;stroke-linecap:round`},svg); };
+    ltS("line",{x1:Xs(0),y1:Y(f.base*7),x2:Xs(xm),y2:Y(f.base*7+f.rate*xm),style:`stroke:${c};stroke-width:2;stroke-linecap:round${f.rough?";stroke-dasharray:6 5":""}`},svg); };
   const dots=weeks.slice().sort((a,b)=>(a.s===CUR)-(b.s===CUR)).map(p=>{ const c=p.s===CUR, cx=Xs(p.dd), cy=Y(p.kg);
     ltS("circle",{class:"ltWeek",cx,cy,r:c?5:4.5,style:`fill:${c?"var(--ember)":"var(--rest)"};stroke:var(--card);stroke-width:2`},svg); return {p,cx,cy}; });
   lineFor(FP,PREV,"var(--rest)"); lineFor(FC,CUR,"var(--ember)");
@@ -4157,14 +4179,13 @@ function ltHouse(el,X){
   const show=(d,ev)=>{ ring.setAttribute("cx",d.cx); ring.setAttribute("cy",d.cy); ring.style.display="";
     const p=d.p, f=p.s===CUR?FC:FP, c=p.s===CUR?"var(--ember)":"var(--rest)";
     let h=`<b>${esc(ltKg(p.kg))}</b> · ${esc(t("lt_dd_n",{n:nf(p.dd,0)}))}<br>${ltKey(c)}${esc(t("lt_h_tip_wk",{d:ltDmy(p.start),s:ltSn(p.s)}))}`;
-    if(f){ const e=p.rs.reduce((a,r)=>a+f.base+f.rate*r.dd,0); h+=`<br>${esc(t(p.kg>=e?"lt_h_above":"lt_h_below",{kg:nf(Math.abs(p.kg-e),0)}))}`; }
+    if(f){ const e=p.rs.reduce((a,r)=>a+f.base+f.rate*r.dd,0); h+=`<br>${esc(Math.abs(p.kg-e)<0.5?t("lt_h_on"):t(p.kg>=e?"lt_h_above":"lt_h_below",{kg:nf(Math.abs(p.kg-e),0)}))}`; }
     ev?ltTip(ev,h):ltFocusTip(ring,h); };
   const hide=()=>{ ring.style.display="none"; ltTipHide(); };
-  hit.addEventListener("pointermove",ev=>{ const b=svg.getBoundingClientRect(), px=(ev.clientX-b.left)*W/b.width, py=(ev.clientY-b.top)*H/b.height;
+  ltHitOn(hit,ev=>{ const b=svg.getBoundingClientRect(), px=(ev.clientX-b.left)*W/b.width, py=(ev.clientY-b.top)*H/b.height;
     let best=null, bd=1e9; for(const d of dots){ const q=(d.cx-px)**2+(d.cy-py)**2; if(q<bd){ bd=q; best=d; } }
-    if(best&&bd<900) show(best,ev); else hide(); });
-  hit.addEventListener("pointerleave",hide); hit.addEventListener("blur",hide);
-  hit.addEventListener("focus",()=>{ if(ki<0) ki=order.length-1; show(order[ki]); });
+    if(best&&bd<(ev.pointerType==="mouse"?900:1600)) show(best,ev); else hide(); },     // a finger: a little farther
+    hide,()=>{ if(ki<0) ki=order.length-1; show(order[ki]); });
   hit.addEventListener("keydown",e=>{ const k=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0; if(k){ e.preventDefault(); ki=ltClamp(ki+k,0,order.length-1); show(order[ki]); } });
 }
 
@@ -4215,7 +4236,7 @@ function ltBurner(el,X){
   months.forEach(o=>{ const f=o.y+"-"+String(o.m+1).padStart(2,"0")+"-01"; o.i0=idx.has(f)?idx.get(f):0; o.i1=idx.get(dayKey(new Date(o.y,o.m+1,0)))+1; });
   const mode=LT_ST.bm, flame=mode==="flame";
   const days=real.filter(r=>r.fl!=null);
-  leg.innerHTML=flame?`<span>${ltLn("var(--ember)")}${esc(t("lt_b_med",{s:ltSn(CUR)}))}</span><span>${ltLn("var(--rest)")}${esc(t("lt_b_med_old"))}</span><span>${ltDot("var(--rest2)")}${esc(t("lt_b_day"))}</span>`+(clean.length?`<span>${ltDot("var(--ok)")}${esc(t("lt_b_cleaning"))}</span>`:"")
+  leg.innerHTML=flame?`<span>${ltLn("var(--ember)")}${esc(t("lt_b_med",{s:ltSn(CUR)}))}</span>${months.some(o=>!o.cur&&o.flame!=null)?`<span>${ltLn("var(--rest)")}${esc(t("lt_b_med_old"))}</span>`:""}<span>${ltDot("var(--rest2)")}${esc(t("lt_b_day"))}</span>`+(clean.length?`<span>${ltDot("var(--ok)")}${esc(t("lt_b_cleaning"))}</span>`:"")
     :`<span>${ltSw("var(--ember)")}${esc(ltSn(CUR))}</span>`+(months.some(o=>!o.cur)?`<span>${ltSw("var(--rest)")}${esc(t("lt_b_earlier"))}</span>`:"")+(clean.length?`<span>${ltDot("var(--ok)")}${esc(t("lt_b_cleaning"))}</span>`:"");
   if(flame&&!days.length){ box.innerHTML=`<div class="lt-empty">${esc(t("lt_b_fl_none"))}</div>`; return; }
   const w=grW(box,700), narrow=w<560, ml=40, mr=8, mt=22, ph=narrow?180:220, mb=30, H=mt+ph+mb, pw=w-ml-mr, Xd=i=>ml+i/NN*pw;
@@ -4236,8 +4257,10 @@ function ltBurner(el,X){
     [[old,"var(--rest)"],[nw,"var(--ember)"]].forEach(([a,c])=>{ if(a.length>1) ltS("polyline",{points:a.map(q=>q.x+","+q.y).join(" "),style:`fill:none;stroke:${c};stroke-width:2;stroke-linejoin:round;stroke-linecap:round`},svg); });
     pts.forEach(q=>ltS("circle",{cx:q.x,cy:q.y,r:4,style:`fill:${q.cur?"var(--ember)":"var(--rest)"};stroke:var(--card);stroke-width:2`},svg));
   } else months.forEach(o=>{ const x0=Xd(o.i0), x1=Xd(o.i1), bw=Math.min(24,Math.max(2,x1-x0-3)), v=o[mode]||0;
-    ltS("path",{class:"ltBm",d:ltBar((x0+x1)/2-bw/2,Y(v),bw,mt+ph-Y(v)),style:`fill:${o.cur?"var(--ember)":"var(--rest)"}`},svg); });
-  clean.forEach(c=>{ if(idx.has(c)) ltS("circle",{class:"ltClean",cx:Xd(idx.get(c)+0.5),cy:mt+ph,r:4,style:"fill:var(--ok);stroke:var(--card);stroke-width:2"},svg); });
+    ltS("path",{class:"ltBm",d:ltBar((x0+x1)/2-bw/2,Y(v),bw,mt+ph-Y(v)),style:`fill:${o.cur?"var(--ember)":"var(--rest)"}`},svg);
+    if(o.part&&x1-x0>=44) ltTx(svg,(x0+x1)/2,Y(v)-6,t("lt_so_far"),{"text-anchor":"middle",class:"ax ltBmSoFar",style:"font-size:10.5px"}); });
+  // the cleaning dot on the 0 axis; minutes to flame has no 0 line (its bottom line is minutes), so there at the top
+  clean.forEach(c=>{ if(idx.has(c)) ltS("circle",{class:"ltClean",cx:Xd(idx.get(c)+0.5),cy:flame?mt:mt+ph,r:4,style:"fill:var(--ok);stroke:var(--card);stroke-width:2"},svg); });
   const perM=pw/months.length, every=perM>=30?1:perM>=14?3:6;
   months.forEach((o,k)=>{ if(o.m%every&&k) return; const yr=o.m===0||k===0;
     ltTx(svg,k===0?Math.max(ml,Xd(o.i0)):(Xd(o.i0)+Xd(o.i1))/2,H-8,yr?ltMon(o.m)+" ’"+String(o.y).slice(2):ltMon(o.m),{"text-anchor":k===0?"start":"middle",style:yr?"fill:var(--ink);font-weight:600":""}); });
@@ -4249,8 +4272,7 @@ function ltBurner(el,X){
       +(o.flame!=null?`<br>${ltKey(c)}<b>${nf(o.flame,1)}</b> ${esc(t("lt_b_t_fl"))}`:"")+(o.clean.length?`<br>${ltKey("var(--ok)")}${esc(t("lt_b_t_clean",{d:o.clean.map(ltDm).join(", ")}))}`:"");
     if(ev) ltTip(ev,h); else { const r=svg.getBoundingClientRect(); ltTip({clientX:r.left+(x0+x1)/2*r.width/w,clientY:r.top+mt*r.height/H+20},h); } };
   const hide=()=>{ band.style.visibility="hidden"; ltTipHide(); };
-  hit.addEventListener("pointermove",e=>{ const di=(ltSvgX(svg,e,w)-ml)/pw*NN; let i=months.findIndex(o=>di>=o.i0&&di<o.i1); if(i<0) i=di<0?0:months.length-1; show(i,e); });
-  hit.addEventListener("pointerleave",hide); hit.addEventListener("blur",hide); hit.addEventListener("focus",()=>show(ki));
+  ltHitOn(hit,e=>{ const di=(ltSvgX(svg,e,w)-ml)/pw*NN; let i=months.findIndex(o=>di>=o.i0&&di<o.i1); if(i<0) i=di<0?0:months.length-1; show(i,e); },hide,()=>show(ki));
   hit.addEventListener("keydown",e=>{ const k=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0; if(k){ e.preventDefault(); show(ki+k); } });
 }
 

@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Wi-Fi setup hotspot for the Pi (new, not tested on a real Pi yet).
 
-When the Pi has had no network (no cable, no Wi-Fi) for 3 minutes, it opens an open Wi-Fi "pelletpi-setup".
-After a network was lost (the Pi was online before), it waits 10 minutes instead, so the Wi-Fi watchdog
-(pelletpi_wifi_watchdog.py) can reconnect first, and then uses shorter rounds (5 minutes on without a visitor,
-5 minutes off to try the known networks). A known Wi-Fi saved on the Pi counts as "was online" after a restart too.
-When a known Wi-Fi is in range, it is joined and no hotspot opens. With a known Wi-Fi saved, after 2 rounds
-nobody came to, the hotspot opens only every 30 minutes (every 60 minutes after 4 rounds).
+When the Pi has had no network (no cable, no Wi-Fi) for 3 minutes, it opens an open Wi-Fi "pelletpi-setup"
+(a fresh card that was never online: 15 minutes on without a visitor, 10 minutes off, again and again).
+After a network was lost (the Pi was online before; a known Wi-Fi saved on the Pi counts after a restart too), it
+waits 10 minutes instead, so the Wi-Fi watchdog (pelletpi_wifi_watchdog.py) can reconnect first. Then (1.1.1):
+  - no known Wi-Fi in range: 10 minutes on, 20 minutes off, for as long as it lasts (10 of every 30 minutes);
+  - a known Wi-Fi in range: it is joined and no hotspot opens; when it will not join twice in a row (a new router
+    password?), the hotspot opens anyway, then one more join try, and so on (10 minutes on, 10 off).
+So after a power cycle without network the hotspot is there within 10 minutes (20 when the old Wi-Fi is in range but
+refuses the Pi), and an owner at the Pi never waits more than 20 minutes for it.
 Join it with a phone and open http://10.42.0.1:8099: pick your home Wi-Fi, type its password, Save.
-The hotspot turns off after a successful join, or after 15 minutes without a visitor (then the Pi tries its
-known networks and comes back every 10 minutes while still offline). Never while a network works.
+The hotspot turns off after a successful join, or when nobody visits the page for its time. Never while a network
+works.
 
 Only NetworkManager (nmcli) and python3 from Raspberry Pi OS; nothing to install. The boiler link is USB, so the
 monitor keeps logging meanwhile. The password is only given to NetworkManager; it is never logged or saved here.
@@ -26,10 +29,11 @@ OFFLINE_FOR = 180   # s without network before the hotspot opens
 IDLE_MAX = 900      # s without a visitor before the hotspot turns off
 RETRY = 600         # s before the hotspot opens again while still offline
 LOST_FOR = 600      # after a lost network: s without network before the hotspot opens (watchdog goes first)
-LOST_IDLE = 300     # after a lost network: s without a visitor before the hotspot turns off
-LOST_RETRY = 300    # after a lost network: s off (the Pi tries its known networks) before it opens again
-LATE_RETRY = 1800   # a known Wi-Fi exists and 2 rounds in a row nobody came: s off before the next round
-LATE_RETRY_LONG = 3600   # ... after 4 such rounds
+LOST_IDLE = 600     # after a lost network: s without a visitor before the hotspot turns off
+LOST_OFF = 1200     # after a lost network, no known Wi-Fi in range: s off before it opens again (10 on, 20 off)
+FAIL_RETRY = 180    # the hotspot (or its page) could not start: s before the next try
+LOST_RETRY = 300    # a known Wi-Fi in range: s between join tries / hotspot rounds
+KNOWN_TRIES = 2     # failed joins of a known Wi-Fi in range in a row before the hotspot opens anyway
 JOIN_WAIT = 60      # s to join the chosen Wi-Fi
 
 
@@ -286,7 +290,8 @@ def serve(state, port=None, host=None):
 def setup_round(dev, error="", idle_max=None, known=None):
     """One hotspot round. Returns 'joined', 'online' (cable), 'wrong:<name>' (join failed), 'idle' (nobody came),
     or, when a known network is in the scan (`known` from known_wifi()): 'known' (joined it, no hotspot) or
-    'known_failed' (it is there but the join failed; no hotspot this round)."""
+    'known_failed' (it is there but the join failed; no hotspot this round); 'failed': the hotspot or its page
+    did not start (tried again after FAIL_RETRY)."""
     idle_max = IDLE_MAX if idle_max is None else idle_max
     nets = scan(dev)
     if known and {n[0] for n in nets} & {k[1] for k in known}:
@@ -301,7 +306,7 @@ def setup_round(dev, error="", idle_max=None, known=None):
     if not hotspot_up(dev):
         log("could not start the hotspot")
         hotspot_down()
-        return "idle"
+        return "failed"
     log(f"hotspot {HOTSPOT} is on: open http://{ADDR}:{PORT}")
     for _ in range(15):          # the hotspot address can take a moment
         try:
@@ -312,7 +317,7 @@ def setup_round(dev, error="", idle_max=None, known=None):
     else:
         log("could not start the page")
         hotspot_down()
-        return "idle"
+        return "failed"
     try:
         ticks = 0
         while not state.saved.wait(2):
@@ -348,14 +353,13 @@ def main(rounds=None):
     # a lost network. A fresh card's Wi-Fi with a wrong password never connected: the hotspot comes after 3 min.
     was_online = bool(known_wifi(used_only=True))
     next_round = 0          # after a round nobody came to: not again before this time
-    idle = 0                # rounds in a row nobody came to
     known_fails = 0         # rounds in a row a known Wi-Fi was in range but would not join
     error = ""
     try:
         while rounds is None or rounds > 0:
             devs = devices()
             if online(devs):
-                offline_since, error, next_round, was_online, idle, known_fails = None, "", 0, True, 0, 0
+                offline_since, error, next_round, was_online, known_fails = None, "", 0, True, 0
                 time.sleep(30)
                 continue
             now = time.time()
@@ -366,9 +370,9 @@ def main(rounds=None):
                 time.sleep(30)
                 continue
             known = known_wifi(used_only=True)
-            # a known Wi-Fi in range is joined instead of opening the hotspot; after 3 failed joins in a row the
-            # hotspot opens anyway (the router's password may have changed)
-            forced = known_fails >= 3
+            # a known Wi-Fi in range is joined instead of opening the hotspot; after KNOWN_TRIES failed joins in a
+            # row the hotspot opens anyway (the router's password may have changed)
+            forced = known_fails >= KNOWN_TRIES
             res = setup_round(dev, error, LOST_IDLE if was_online else IDLE_MAX,
                               known=None if forced else known)
             if rounds is not None:
@@ -382,19 +386,16 @@ def main(rounds=None):
                 next_round = time.time() + LOST_RETRY
             elif res == "idle" and forced:
                 # the known Wi-Fi is there but will not join (new router password?): one more join try, then the
-                # hotspot again; these rounds do not count towards the 30 / 60 min pause
-                known_fails = 2
+                # hotspot again
+                known_fails = KNOWN_TRIES - 1
                 next_round = time.time() + LOST_RETRY
+            elif res == "failed":        # the hotspot did not start (the radio was busy?): try again soon
+                next_round = time.time() + FAIL_RETRY
             elif res == "idle":          # NetworkManager and the watchdog try the known networks meanwhile
-                idle += 1
                 known_fails = 0
-                if known and idle >= 2:   # a known Wi-Fi that is just gone for now: the hotspot only now and then
-                    retry = LATE_RETRY_LONG if idle >= 4 else LATE_RETRY
-                else:
-                    retry = LOST_RETRY if was_online else RETRY
-                next_round = time.time() + retry
+                next_round = time.time() + (LOST_OFF if was_online else RETRY)
             else:
-                offline_since, idle, known_fails = None, 0, 0
+                offline_since, known_fails = None, 0
     finally:
         hotspot_down()
 

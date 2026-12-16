@@ -146,7 +146,7 @@ check(i_down < i_join, "round: hotspot off before joining (one radio)")
 w.serve = orig_serve
 
 # ---------------------------------------------------------------- main loop timing (fake clock)
-# at start: hotspot after 3 min offline; after a lost network: 10 min (the watchdog goes first), then 5 min rounds
+# at start: hotspot after 3 min offline; after a lost network: 10 min (the watchdog goes first), then 10 on / 20 off
 clock = [1000.0]
 w.time.time = lambda: clock[0]
 w.time.sleep = lambda s: clock.__setitem__(0, clock[0] + s)
@@ -169,6 +169,19 @@ check(180 <= rounds_at[0][0] - 1000 <= 210 and rounds_at[0][1] == w.IDLE_MAX,
 gap = rounds_at[1][0] - rounds_at[0][0] - w.IDLE_MAX
 check(w.RETRY <= gap <= w.RETRY + 30, f"main: 10 min off between rounds ({gap})")
 rounds_at.clear()
+
+
+def failed_round(dev, error="", idle_max=None, known=None):
+    rounds_at.append((clock[0], idle_max))
+    return "failed"
+
+
+w.setup_round = failed_round
+w.main(rounds=2)
+gap = rounds_at[1][0] - rounds_at[0][0]
+check(w.FAIL_RETRY <= gap <= w.FAIL_RETRY + 30 and gap <= 300, f"main: the hotspot did not start -> again in about 3 min ({gap})")
+w.setup_round = fake_round
+rounds_at.clear()
 seq = ["wlan0:wifi:connected:home\n"] * 3
 
 
@@ -183,9 +196,10 @@ clock[0] = 1000.0
 w.main(rounds=2)
 lost_at = 1000 + 3 * 30
 check(w.LOST_FOR <= rounds_at[0][0] - lost_at <= w.LOST_FOR + 30 and rounds_at[0][1] == w.LOST_IDLE,
-      f"main: lost network -> hotspot after 10 min, 5 min rounds {rounds_at}")
+      f"main: lost network -> hotspot after 10 min, 10 min rounds {rounds_at}")
 gap = rounds_at[1][0] - rounds_at[0][0] - w.LOST_IDLE
-check(w.LOST_RETRY <= gap <= w.LOST_RETRY + 30, f"main: 5 min off between rounds after a loss ({gap})")
+check(w.LOST_OFF <= gap <= w.LOST_OFF + 30, f"main: 20 min off between rounds after a loss ({gap})")
+check(w.LOST_IDLE == 600 and w.LOST_OFF == 1200, "1.1.1: 10 of every 30 minutes, as the guide says")
 
 # ---------------------------------------------------------------- a known Wi-Fi (1.0.13)
 # made-up connections; the names never reach a log
@@ -231,19 +245,19 @@ kst.update(devs="wlan0:wifi:disconnected:--\n", up_ok=False)
 check(orig_round("wlan0", "", 60, known=known) == "known_failed", "round: known Wi-Fi would not join")
 kst.update(list="Other:70:WPA2\n")
 
-# main: a saved Wi-Fi counts as "was online" after a restart; after 2 idle rounds only every 30 / 60 min
+# main: a saved Wi-Fi counts as "was online" after a restart (a power cycle): the hotspot within 10 min, then
+# 10 on / 20 off for as long as it lasts (1.1.1: no longer 5 min in 65 during a long outage)
 w.setup_round = fake_round
 rounds_at.clear()
 clock[0] = 1000.0
-w.main(rounds=6)
+w.main(rounds=8)
 check(w.LOST_FOR <= rounds_at[0][0] - 1000 <= w.LOST_FOR + 30 and rounds_at[0][1] == w.LOST_IDLE,
       f"main: known Wi-Fi saved -> treated as lost network after a restart {rounds_at}")
 gaps = [b[0] - a[0] - a[1] for a, b in zip(rounds_at, rounds_at[1:])]
-check(w.LOST_RETRY <= gaps[0] <= w.LOST_RETRY + 30 and all(w.LATE_RETRY <= g <= w.LATE_RETRY + 30 for g in gaps[1:3])
-      and all(w.LATE_RETRY_LONG <= g <= w.LATE_RETRY_LONG + 30 for g in gaps[3:]),
-      f"main: 5 min, then 30 min, then 60 min between idle rounds {gaps}")
+check(all(w.LOST_OFF <= g <= w.LOST_OFF + 30 for g in gaps), f"main: 20 min off between idle rounds, steady {gaps}")
+check(all(r[1] == w.LOST_IDLE for r in rounds_at), "main: each round 10 min on")
 
-# main: a known Wi-Fi in range that will not join: 3 rounds without hotspot, then the hotspot anyway
+# main: a known Wi-Fi in range that will not join: 2 rounds without hotspot, then the hotspot anyway
 seen_known = []
 
 
@@ -258,8 +272,10 @@ w.setup_round = fail_round
 rounds_at.clear()
 clock[0] = 1000.0
 w.main(rounds=8)
-check(seen_known == [True, True, True, False, True, False, True, False],
-      f"main: hotspot after 3 failed known joins, then every other round {seen_known}")
+check(seen_known == [True, True, False, True, False, True, False, True],
+      f"main: hotspot after 2 failed known joins, then every other round {seen_known}")
+check(rounds_at[2][0] - 1000 <= w.LOST_FOR + 2 * w.LOST_RETRY + 60,
+      f"main: power cycle with the old Wi-Fi refusing the Pi: the hotspot within about 20 min ({rounds_at[2][0] - 1000})")
 gaps = [b[0] - a[0] - 5 for a, b in zip(rounds_at, rounds_at[1:])]
 check(all(w.LOST_RETRY <= g <= w.LOST_RETRY + 30 for g in gaps),
       f"main: new router password -> the hotspot keeps coming back, 5 min apart, never 30 / 60 min {gaps}")

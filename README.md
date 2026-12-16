@@ -53,7 +53,9 @@ and history are kept. More in the guide, "Updating". Not tested on a real Pi yet
 **Wi-Fi typo or a new router? No PC needed** (new, not tested on a real Pi). When the Pi has no network for
 3 minutes, it opens the Wi-Fi **`pelletpi-setup`** (no password). Join it with your phone, open
 **http://10.42.0.1:8099**, pick your Wi-Fi and type its password. The hotspot turns off when the Pi is on your
-Wi-Fi, or after 15 minutes. A network cable to the router works too.
+Wi-Fi, or when nobody uses it. A Pi that was online before opens it after 10 minutes without network, 10 minutes
+on and 20 off; after switching the Pi off and on it is there within 10 minutes (about 20 when the old Wi-Fi is in
+range but refuses the Pi). A network cable to the router works too.
 
 ## What it does
 

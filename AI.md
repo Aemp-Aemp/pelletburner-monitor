@@ -72,7 +72,11 @@ After the easy install SSH is on: `ssh <user>@pelletpi.local`, with the user cho
 
 When the Pi has no network for 3 minutes, it opens an open Wi-Fi called **`pelletpi-setup`**. Join it with a
 phone, open **http://10.42.0.1:8099**, pick the home Wi-Fi and type its password. The hotspot goes off when the
-Pi is on the Wi-Fi, or after 15 minutes. A network cable to the router also works. (New, not tested on a real Pi.)
+Pi is on the Wi-Fi, or when nobody uses the page: a fresh card 15 min on, 10 off; a Pi that was online before (or
+has a saved Wi-Fi after a restart) waits 10 min, then 10 min on, 20 off, as long as there is no network. If the
+saved Wi-Fi is in range, the Pi joins it instead; if it refuses the Pi twice (new router password?), the hotspot
+opens anyway. So after a power cycle the hotspot is there within 10 min (about 20 when the old Wi-Fi is in range).
+A network cable to the router also works. (Not tested on a real Pi.)
 
 ### The Pi lost a Wi-Fi it had (Wi-Fi watchdog)
 
@@ -82,9 +86,10 @@ Now (new, not tested on a real Pi): the known Wi-Fi connections get `connection.
 forever) and `802-11-wireless.powersave 2` (power save off), plus `/etc/NetworkManager/conf.d/pelletpi-wifi.conf`;
 a watchdog (`pelletpi-wifi-watchdog.timer`, every minute) joins the known Wi-Fi again after 3 min, turns the radio
 off/on after 5 min, reloads the `brcmfmac` driver when scans keep failing, and lets `pelletpi-setup` open after
-10 min. A known Wi-Fi in range is joined instead of opening the hotspot; after 2 unused rounds the hotspot opens
-only every 30-60 min. When online, the watchdog copies the host's `/etc/resolv.conf` into the container's copy (a
-container started while offline had no DNS: no alerts, no weather). Events: `data/wifi-watchdog.jsonl`. Off: `WIFI_WATCHDOG=no` in `pelletpi/settings.txt`. An existing Pi gets
+10 min. After the first hour it reconnects only every 15 min and turns the radio off/on every 2 h, and while
+NetworkManager is joining by itself it waits (it acts only after 5 busy runs in a row). When online, the watchdog copies the host's `/etc/resolv.conf` into the container's copy (a
+container started while offline had no DNS: no alerts, no weather). Events: `data/wifi-watchdog.jsonl` (the lost /
+back events are kept longest). Off: `WIFI_WATCHDOG=no` in `pelletpi/settings.txt`. An existing Pi gets
 it with the next update, or `sudo sh pi/install-wifi-watchdog.sh`. Still lost: USB-C cable, `ssh <user>@10.55.0.1`,
 `journalctl -u NetworkManager -b`, `dmesg | grep brcmf`; check with `sudo /sbin/iw dev wlan0 get power_save`
 (iw is in /sbin). Restart the Pi only when the boiler is off or waiting.
@@ -122,20 +127,23 @@ through `/api/settings`. Changes in Settings are saved at once.
 ## 4. Everyday use
 
 - **Heating plan** (Plan page): "warm by 05:30", "keep warm 17:15-19:30", "start at 09:00". Off until turned
-  on. It uses the Pi's clock (see power cuts).
+  on. It uses the Pi's clock (see power cuts). Outside Keep warm it stops a burner that ran at or below "stop at"
+  for 2 minutes; 1 % above still counts as low, and the wait starts over only after a minute above that.
 - **Phone alerts** (Settings -> Phone alerts): install the free **ntfy** app, subscribe to the alerts topic
   shown on the page (Copy button or QR code), turn alerts on, press Send test. The topic works like a password.
   The answer to `status` has a small picture of today's graph (on by default, can be turned off; 07:00-22:00, at most one an hour).
 - **Start/stop from the phone** (optional, off): needs alerts on and a PIN (4-6 digits). Subscribe to the
   second topic, the **command topic**. Send `start` or `stop`; the monitor answers with a one-time code; reply
-  `<code> <PIN>` within 2 minutes. `status` needs no PIN. 3 wrong tries within a day lock it for 15 minutes. A boiler in
+  `<code> <PIN>` within 2 minutes. `status` needs no PIN; one sent up to 5 minutes before a restart or update is
+  still answered (start/stop are not). 3 wrong tries within a day lock it for 15 minutes. A boiler in
   alarm is refused; the phone never resets an alarm.
 - **Settings without code changes:** copy `.env.example` to `.env`, remove `#` in front of a line, then
   `docker compose up -d`. Home Assistant: `BURNER_MQTT`, `BURNER_MQTT_USER`, `BURNER_MQTT_PASS` (see README).
 - **Updating:** after the easy install or `pi/install.sh`, the Pi installs new releases by itself at night,
   but only while the burner is off or waiting. From the page: Settings → About this monitor → **Check for
   update** only looks; **Install** installs (also with the nightly update off; no internet: share it from a
-  phone hotspot the Pi knows). The switch *Automatic updates at night* turns the nightly update on or off. The new
+  phone hotspot the Pi knows). An update also refreshes the Pi's own scripts (`pi_health.py`, the Wi-Fi watchdog and
+  setup hotspot, the journal limits, port 80). The switch *Automatic updates at night* turns the nightly update on or off. The new
   version is tested after the swap; if it fails the Pi goes back by itself, and **Go back** is there for 14
   days. Now: `sudo pelletpi-update now`, back: `sudo pelletpi-update back`. Off: the switch, or `AUTO_UPDATE=no`
   in `pelletpi/settings.txt` on the card (that one always wins). Routes: POST `/api/update/check`, `/install`,
@@ -179,7 +187,7 @@ Run these on the Pi, in `~/pelletburner-monitor`:
 | No `pelletpi-status.txt` after 20 minutes | The files are in the wrong place: `pelletpi\` and `vendor-data` must lie directly on `bootfs`, not in a `pelletpi-card` folder. Else the `cmdline.txt` fallback in `pi/README.md`. |
 | No IO BOKS item on the boiler | Software older than 1.30 (MENU -> FLERE -> INFO). Not supported; the page stays at "no data". |
 | SSH after the easy install | SSH is on: `ssh <user>@pelletpi.local`, with the user chosen in Imager. |
-| Wi-Fi lost | The watchdog reconnects; after 10 minutes join `pelletpi-setup`, open http://10.42.0.1:8099. Or the USB-C cable (10.55.0.1) or a network cable. Events: `data/wifi-watchdog.jsonl`. |
+| Wi-Fi lost | The watchdog reconnects; after 10 minutes join `pelletpi-setup` (10 min on, 20 off; or switch the Pi off and on and wait 10 min), open http://10.42.0.1:8099. Or the USB-C cable (10.55.0.1) or a network cable. Events: `data/wifi-watchdog.jsonl`. |
 | Page shows old data | Check `"connected"` in `/status.json` and `docker compose ps`. Reload the page. |
 | Wrong numbers | Check Settings -> My boiler (size, min power %, fan rpm) matches the boiler, and the pellet store size (Settings -> Pellets & ash). Pellets at home drift: type the counted kg on the page again. |
 | Plan times off | The Pi's clock (see power cuts); `clock_synced` in `pi-health-*`. |
